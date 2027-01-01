@@ -171,9 +171,25 @@ async function icon() {
   await save(page, 'icon');
 }
 
+/** Shown next to a link to the manual. Some apps cut a square out of the middle, so the words stay there. */
+async function card() {
+  const page = await browser.newPage({ viewport: { width: 1200, height: 630 } });
+  const svg = await readFile(path.join(OUT, 'icon.svg'), 'utf8');
+  const picture = await readFile(path.join(OUT, 'top.png'), 'base64');
+  await page.setContent(`<style>
+    body{margin:0;height:630px;overflow:hidden;background:#e9f0fa;color:#161616;font-family:system-ui,sans-serif;text-align:center}
+    svg{display:block;width:104px;margin:44px auto 20px}
+    b{display:block;font-size:46px;line-height:1.3}
+    p{margin:8px 0 32px;font-size:28px;line-height:1.5}
+    img{width:960px;border-radius:12px;box-shadow:0 8px 40px #0b4a9433}
+  </style>${svg}<b>Zendesk Help Center MCP</b><p>ヘルプ記事を Claude と一緒に直す</p><img src="data:image/png;base64,${picture}">`);
+  await page.locator('img').evaluate((img) => img.decode());
+  await save(page, 'card');
+}
+
 await Promise.all([
   icon(),
-  top('top', 'light'),
+  top('top', 'light').then(card),
   top('top-dark', 'dark'),
   (async () => save(await open(change.previewUrl), 'overview'))(),
   (async () => save(await open(change.previewUrl, { colorScheme: 'dark' }), 'dark'))(),

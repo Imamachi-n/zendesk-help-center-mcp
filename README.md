@@ -4,9 +4,14 @@ Zendesk Help Center の記事を、Claude などの AI クライアントから�
 
 記事の読み取り、変更のプレビュー、**下書きの保存**ができる。公開・非公開・アーカイブ・削除はできない。
 
-**使い方は[マニュアル](https://imamachi-n.github.io/zendesk-help-center-mcp/)にある。** プレビュー画面は、インストールせずにブラウザで触れる（[記事の更新のサンプル](https://imamachi-n.github.io/zendesk-help-center-mcp/samples/update.html)・[新しい記事のサンプル](https://imamachi-n.github.io/zendesk-help-center-mcp/samples/new.html)）。
+**使い方は[マニュアル](https://imamachi-n.github.io/zendesk-help-center-mcp/)にある。**
 
-![変更前と変更後が左右に並び、変わった言葉に色が付いたプレビュー画面](docs/images/overview.png)
+プレビュー画面は、インストールせずにブラウザで触れる。
+
+- [記事の更新のサンプル](https://imamachi-n.github.io/zendesk-help-center-mcp/samples/update.html)
+- [新しい記事のサンプル](https://imamachi-n.github.io/zendesk-help-center-mcp/samples/new.html)
+
+![変更前と変更後が左右に並び、変わった言葉に色が付いたプレビュー画面](docs/images/top.png)
 
 ## できること
 

@@ -6,22 +6,39 @@ const REPOSITORY = 'https://github.com/Imamachi-n/zendesk-help-center-mcp';
 const BASE = '/zendesk-help-center-mcp/';
 // Safari and the home screen of a phone need the PNG.
 const ICONS = ['images/icon.svg', 'images/icon.png'];
+// Slack and others show this next to a link. They need whole addresses.
+const SITE = `https://imamachi-n.github.io${BASE}`;
+const CARD = 'images/card.png';
+const property = (name, content) => ['meta', { property: name, content }];
 const page = (text, link) => ({ text, link });
 
 export default defineConfig({
   lang: 'ja',
   title: 'Zendesk Help Center MCP',
-  description: 'Zendesk のヘルプ記事を、Claude と一緒に安全に編集するためのツールのマニュアル',
+  description: 'Zendesk のヘルプ記事を Claude と一緒に安全に編集するためのツールのマニュアル',
   base: BASE,
   head: [
     ['link', { rel: 'icon', type: 'image/svg+xml', href: BASE + ICONS[0] }],
     ['link', { rel: 'icon', type: 'image/png', sizes: '180x180', href: BASE + ICONS[1] }],
     ['link', { rel: 'apple-touch-icon', href: BASE + ICONS[1] }],
   ],
+  transformHead: ({ page, title, description }) => [
+    property('og:type', 'website'),
+    property('og:site_name', 'Zendesk Help Center MCP'),
+    property('og:title', title),
+    property('og:description', description),
+    property('og:url', SITE + page.replace(/(^index)?\.md$/, '')),
+    property('og:image', SITE + CARD),
+    property('og:image:width', '1200'),
+    property('og:image:height', '630'),
+    property('og:image:alt', 'ヘルプ記事を Claude と一緒に直す'),
+    ['meta', { name: 'twitter:card', content: 'summary_large_image' }],
+  ],
   // VitePress does not copy files that only the head names.
   async buildEnd({ srcDir, outDir }) {
     await mkdir(path.join(outDir, 'images'), { recursive: true });
-    for (const icon of ICONS) await copyFile(path.join(srcDir, icon), path.join(outDir, icon));
+    for (const file of [...ICONS, CARD])
+      await copyFile(path.join(srcDir, file), path.join(outDir, file));
   },
   markdown: {
     // An address in an example is not a page to open.

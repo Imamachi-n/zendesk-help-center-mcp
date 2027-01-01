@@ -35,6 +35,9 @@ const PICTURE = `data:image/svg+xml;base64,${Buffer.from(CALENDAR).toString('bas
 
 const ICON = `data:image/svg+xml;base64,${await readFile(path.join(root, 'docs/images/icon.svg'), 'base64')}`;
 
+/** What Slack and others show next to a link to a sample. */
+const CARD = `<meta name="robots" content="noindex"><meta property="og:image" content="https://imamachi-n.github.io/zendesk-help-center-mcp/images/card.png"><meta property="og:description" content="Zendesk Help Center MCP のプレビュー画面を、架空の記事で触れる見本"><meta name="twitter:card" content="summary_large_image">`;
+
 /** Runs before the script of the page. There is no Claude and no Zendesk behind a sample. */
 const SCRIPT = `(()=>{
   const note=document.getElementById('sample-note');
@@ -62,7 +65,7 @@ function toSample(html) {
   const hash = createHash('sha256').update(SCRIPT).digest('base64');
   let page = swap(html, "script-src '", `script-src 'sha256-${hash}' '`);
   page = swap(page, 'rel="icon" href="data:,"', `rel="icon" href="${ICON}"`);
-  page = swap(page, '<title>', '<meta name="robots" content="noindex"><title>見本：');
+  page = swap(page, '<title>', `${CARD}<title>見本：`);
   page = swap(page, '<script>', `${NOTE}\n<script>${SCRIPT}</script>\n<script>`);
   // Inside a frame, the article is escaped. What is copied for Zendesk keeps the address.
   return swap(page, /(?<=&#60;img src=&#34;)[^&]*\/hc\/article_attachments\/1(?=&#34;)/g, PICTURE);
