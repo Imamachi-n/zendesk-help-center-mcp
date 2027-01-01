@@ -1,0 +1,309 @@
+import { mkdir, mkdtemp, readFile, realpath, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { chromium, firefox, webkit, type Browser, type Page } from 'playwright';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { Articles } from '../../src/articles.js';
+import { ZendeskClient } from '../../src/zendesk.js';
+import { FakeZendesk } from '../fake-zendesk.js';
+
+const FIRST = '一つ目の段落です。左と右の列に同じ文が並びます。';
+const SECOND = '二つ目の段落です。ここまでをまとめて選びます。';
+const BODY = [
+  '<h2 id="h_a">招待</h2>',
+  `<p>${FIRST}</p><p>${SECOND}</p>`,
+  '<table><tr><th>役割</th></tr><tr><td>管理者 &lt;全員&gt;</td></tr></table>',
+  '<p><img src="/hc/article_attachments/1" alt="追加"></p>',
+  ...Array.from({ length: 12 }, (_, i) => `<p>変えていない段落 ${i}</p>`),
+  '<h2 id="h_b">最後</h2><p>終わり。</p>',
+].join('');
+
+const LEFT = 0;
+const RIGHT = 1;
+
+const types = { chromium, webkit, firefox };
+const name = process.env.BROWSER as keyof typeof types;
+
+describe(name, () => {
+  let browser: Browser;
+  let page: Page;
+  let articles: Articles;
+  let workspace: string;
+  let preview: Awaited<ReturnType<typeof edit>>;
+  let errors: string[];
+
+  beforeAll(async () => {
+    browser = await types[name].launch();
+  });
+  afterAll(() => browser.close());
+
+  async function edit(added: string, last = '終わり。') {
+    const file = path.join(workspace, 'articles/100/ja/new.html');
+    await writeFile(file, BODY.replace(FIRST, added + FIRST).replace('終わり。', last));
+    return articles.previewChange(100, { locale: 'ja', bodyPath: file });
+  }
+
+  beforeEach(async () => {
+    const zendesk = new FakeZendesk();
+    zendesk.article.ja!.body = BODY;
+    workspace = path.join(await realpath(await mkdtemp(path.join(tmpdir(), 'zhc-'))), 'w');
+    await mkdir(workspace);
+    articles = new Articles(
+      { subdomain: 'example', workspace, clientId: 'client' },
+      new ZendeskClient('example', { fetch: zendesk.fetch, accessToken: async () => undefined }),
+    );
+    await articles.fetch(100, undefined);
+    preview = await edit('追加。');
+
+    page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    page.setDefaultTimeout(5_000);
+    errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    // Never answered, so every test also shows that the page does not wait for pictures.
+    await page.route(
+      (url) => url.hostname === 'example.zendesk.com',
+      () => {},
+    );
+    await page.goto(preview.previewUrl!, { waitUntil: 'commit' });
+    await page.locator('.marks button').first().waitFor();
+  });
+  afterEach(async () => {
+    await page.close();
+    expect(errors).toEqual([]);
+  });
+
+  /** Whole pixels: exactly between two lines, Chrome places the caret elsewhere. */
+  const at = (text: string, column: number, edge: 'start' | 'end') =>
+    page.locator('iframe').evaluate(
+      (frame: HTMLIFrameElement, [text, column, edge]) => {
+        const doc = frame.contentDocument!;
+        const row = [...doc.querySelectorAll('.row')].find((r) => r.textContent!.includes(text))!;
+        const range = doc.createRange();
+        range.selectNodeContents(row.children[column]!);
+        const rects = [...range.getClientRects()].filter((r) => r.width > 20);
+        const r = edge === 'start' ? rects[0]! : rects.at(-1)!;
+        const { left, top } = frame.getBoundingClientRect();
+        return {
+          x: Math.round(left + (edge === 'start' ? r.left + 2 : r.right - 2)),
+          y: Math.round(top + (r.top + r.bottom) / 2),
+        };
+      },
+      [text, column, edge] as const,
+    );
+  // Not a drag: Playwright's mouse.move hangs over a frame without scripts while a button is down.
+  async function select(column: number, from = FIRST, to = SECOND) {
+    const start = await at(from, column, 'start');
+    const end = await at(to, column, 'end');
+    // WebKit drops clicks for a moment after the page appears or is resized.
+    await expect
+      .poll(async () => {
+        await page.mouse.click(start.x, start.y);
+        return page
+          .locator('iframe')
+          .evaluate((f: HTMLIFrameElement) => f.contentDocument!.getSelection()!.rangeCount);
+      })
+      .toBe(1);
+    await page.keyboard.down('Shift');
+    await page.mouse.click(end.x, end.y);
+    await page.keyboard.up('Shift');
+    await page.locator('#write').waitFor();
+  }
+  const selection = () =>
+    page
+      .locator('iframe')
+      .evaluate((f: HTMLIFrameElement) => String(f.contentDocument!.getSelection()));
+  const write = async (text: string) => {
+    await page.locator('#write textarea').fill(text);
+    await page.locator('#write .add').click();
+  };
+  const copied = async (button: string) => {
+    await page.evaluate(() => {
+      addEventListener('copy', (e) => {
+        const get = (type: string) => e.clipboardData!.getData(type);
+        Object.assign(window, { copied: { html: get('text/html'), text: get('text/plain') } });
+      });
+    });
+    await page.locator(button).click();
+    return page.evaluate(
+      () => (window as unknown as { copied: { html: string; text: string } }).copied,
+    );
+  };
+
+  it.each([
+    ['left', LEFT, `${FIRST}\n${SECOND}`],
+    ['right', RIGHT, `追加。${FIRST}\n${SECOND}`],
+  ])('comments on the %s column only', async (_, column, selected) => {
+    await select(column);
+    // What stays selected would be shown in both columns.
+    expect(await selection()).toBe('');
+    await write('短くして');
+    await page.locator('#send .send').click();
+    const [comment] = await articles.waitForComments();
+    expect(comment).toMatchObject({ text: '短くして', selected });
+  });
+
+  /** Chromium only, because it is the only one that takes raw input. Returns what is selected before the release. */
+  async function drag(from: string, to: string) {
+    const cdp = await page.context().newCDPSession(page);
+    const a = await at(from, RIGHT, 'start');
+    const b = await at(to, RIGHT, 'end');
+    const mouse = (type: 'mouseMoved' | 'mousePressed' | 'mouseReleased', k: number) =>
+      cdp.send('Input.dispatchMouseEvent', {
+        type,
+        x: a.x + (b.x - a.x) * k,
+        y: a.y + (b.y - a.y) * k,
+        button: 'left',
+        buttons: type === 'mouseReleased' ? 0 : 1,
+        clickCount: type === 'mouseMoved' ? 0 : 1,
+      });
+    await mouse('mousePressed', 0);
+    for (const k of [0.25, 0.5, 0.75, 1]) await mouse('mouseMoved', k);
+    await expect.poll(selection).toContain(to.slice(0, -1));
+    const selected = await selection();
+    await mouse('mouseReleased', 1);
+    await page.locator('#write').waitFor();
+    return selected;
+  }
+
+  it.runIf(name === 'chromium')('selects one column while dragging', async () => {
+    // The left column of the second row lies between the two ends.
+    expect((await drag(FIRST, SECOND)).split('二つ目')).toHaveLength(2);
+  });
+
+  it.runIf(name === 'chromium')('leaves out the fold buttons while dragging', async () => {
+    const { previewUrl } = await edit('追加。', '変えた終わり。');
+    await page.goto(previewUrl!, { waitUntil: 'commit' });
+    await page.locator('.marks button').first().waitFor();
+    expect(await drag(SECOND, '変えた終わり。')).not.toContain('変更のない');
+  });
+
+  it('keeps what was being written, and closes an empty box', async () => {
+    await select(RIGHT);
+    await page.locator('#write textarea').fill('書きかけ');
+    await select(LEFT);
+    await expect.poll(() => page.locator('#write textarea').inputValue()).toBe('');
+    expect(await page.locator('#comment-list').textContent()).toBe('コメント一覧（1）');
+    const { x, y } = await at('招待', RIGHT, 'start');
+    await page.mouse.click(x, y);
+    await page.locator('#write').waitFor({ state: 'hidden' });
+  });
+
+  it('opens a comment from its mark, to read, change or only look', async () => {
+    const box = page.locator('#write textarea');
+    const click = async (text: string, column: number) => {
+      const { x, y } = await at(text, column, 'end');
+      await page.mouse.click(x - 30, y);
+    };
+    await select(RIGHT);
+    await write('はじめ');
+
+    await click(SECOND, RIGHT);
+    await expect.poll(() => box.inputValue()).toBe('はじめ');
+    await box.fill('変えない');
+    await page.locator('#write .cancel').click();
+    await click(SECOND, RIGHT);
+    await expect.poll(() => box.inputValue()).toBe('はじめ');
+    await write('直した');
+    expect(await page.locator('#comment-list').textContent()).toBe('コメント一覧（1）');
+
+    // Only looking: a click elsewhere closes it and the comment stays.
+    await click(FIRST, RIGHT);
+    await expect.poll(() => box.inputValue()).toBe('直した');
+    await click('招待', RIGHT);
+    await page.locator('#write').waitFor({ state: 'hidden' });
+
+    await page.locator('#send .send').click();
+    expect(await articles.waitForComments()).toMatchObject([{ text: '直した' }]);
+    await click(SECOND, RIGHT);
+    await expect.poll(() => box.inputValue()).toBe('直した');
+    expect(await box.isEditable()).toBe(false);
+    expect(await page.locator('#write .add').isVisible()).toBe(false);
+  });
+
+  it('also works where the frame runs no listeners, as in Safari 26', async () => {
+    await page.addInitScript(() => {
+      const Original = Event;
+      window.Event = class extends Original {
+        constructor(type: string, init?: EventInit) {
+          super(type === 'probe' ? 'unheard' : type, init);
+        }
+      };
+    });
+    await page.reload({ waitUntil: 'commit' });
+    await page.locator('.marks button').first().waitFor();
+    await select(RIGHT);
+    await write('はじめ');
+    const marked = await at(SECOND, RIGHT, 'end');
+    for (const _ of ['once', 'again at the same place']) {
+      await page.mouse.click(marked.x - 30, marked.y);
+      await expect.poll(() => page.locator('#write').isVisible()).toBe(true);
+      expect(await page.locator('#write textarea').inputValue()).toBe('はじめ');
+      await page.locator('#write .cancel').click();
+    }
+  });
+
+  it('never covers the box with the send button', async () => {
+    await select(LEFT, '招待', '招待');
+    await write('一件目');
+    await page.locator('#send .send').waitFor();
+    // In a window that ends just below the box, which is where the send button is.
+    await select(RIGHT);
+    const { y, height } = (await page.locator('#write').boundingBox())!;
+    await page.locator('#write .cancel').click();
+    await page.setViewportSize({ width: 1440, height: Math.ceil(y + height) + 12 });
+    await select(RIGHT);
+    await page.locator('#write textarea').fill('二件目');
+    // Not by clicking: Playwright would first scroll the button out from under what covers it.
+    const top = await page.locator('#write .add').evaluate((button) => {
+      const { left, top, width, height } = button.getBoundingClientRect();
+      return document.elementFromPoint(left + width / 2, top + height / 2)?.textContent;
+    });
+    expect(top).toBe('追加');
+    await page.locator('#write .add').click();
+    expect(await page.locator('#comment-list').textContent()).toBe('コメント一覧（2）');
+  });
+
+  it('copies the article with its format, and never tags as plain text', async () => {
+    const { html, text } = await copied('.copy');
+    expect(html).toContain('<h2 id="h_a">');
+    expect(html).toContain('<table>');
+    expect(html).toContain('src="https://example.zendesk.com/hc/article_attachments/1"');
+    expect(text).toContain(`追加。${FIRST}\n${SECOND}`);
+    expect(text).toContain('管理者 <全員>');
+    expect(text).not.toMatch(/<\/?(h2|p|table|img)\b/);
+  });
+
+  it('copies the exact source for the HTML view', async () => {
+    await page.locator('.copy').click();
+    const { html, text } = await copied('.html-copy');
+    expect(html).toBe('');
+    expect(text).toBe(await readFile(path.join(workspace, 'articles/100/ja/new.html'), 'utf8'));
+  });
+
+  it('labels the fold button by what it will do', async () => {
+    const button = page.locator('.unfold');
+    expect(await button.textContent()).toBe('すべての段落を表示');
+    await page.locator('.sec').last().click();
+    await expect.poll(() => button.textContent()).toBe('変更のない段落をたたむ');
+    await button.click();
+    await expect.poll(() => button.textContent()).toBe('すべての段落を表示');
+  });
+
+  it('links to the corrected preview after sending', async () => {
+    const waiting = articles.waitForComments();
+    await select(RIGHT);
+    await write('直して');
+    await page.locator('#send .send').click();
+    await waiting;
+    const next = await edit('直した。');
+    await page.locator('#send .newer').click();
+    await page.waitForURL(next.previewUrl!, { waitUntil: 'commit' });
+  });
+
+  it('offers no comments in the saved file, which has nobody to send them to', async () => {
+    await page.goto(`file://${preview.previewFile}`, { waitUntil: 'commit' });
+    await page.locator('.copy').waitFor();
+    await expect.poll(() => page.locator('#comment-list').isVisible()).toBe(false);
+    expect(await page.locator('.marks').isVisible()).toBe(false);
+  });
+});

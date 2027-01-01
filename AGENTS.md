@@ -4,7 +4,7 @@ Zendesk Help Center の記事を編集するローカル MCP サーバー。使�
 
 ## 守ること
 
-- **このリポジトリは公開されている。** 実在の会社名・サブドメイン・記事 ID・記事の本文・メールアドレス・認証情報を、コード・テスト・ドキュメント・コミットに書かない。例には `example` と架空の記事を使う
+- **このリポジトリは公開されている。** 実在の会社名・サブドメイン・記事 ID・記事の本文・メールアドレス・認証情報を、コード・テスト・ドキュメント・コミットに書かない。例には `example` と架空の記事を使う。`pnpm check` とコミット時の hook が `scripts/check-private.mjs` で調べる。会社名などの固有の言葉は、Git に入らない `.private-terms` に 1 行に 1 つ書く。無ければ作る
 - **特定の会社の文言ルールや禁止語を入れない。** それは利用側のスキルに置く
 - **公開記事を壊さない。** ヘルプ記事は保存するとすぐ読者に見える。次の性質を崩す変更は、先にユーザーに確認する
   - 公開・非公開・アーカイブ・削除のツールを作らない
@@ -23,27 +23,33 @@ Zendesk Help Center の記事を編集するローカル MCP サーバー。使�
 
 ## 構成
 
-| ファイル                | 役割                                                       |
-| ----------------------- | ---------------------------------------------------------- |
-| `src/server.ts`         | ツールの定義と入力の検証                                   |
-| `src/articles.ts`       | 各ツールの処理                                             |
-| `src/zendesk.ts`        | Help Center API の呼び出しと応答の検証                     |
-| `src/auth.ts`           | OAuth のログインとトークンの更新                           |
-| `src/setup.ts`          | `pnpm configure` の質問と、Claude Code への登録            |
-| `src/diff.ts`           | 記事を段落などの単位に分け、差分を計算する                 |
-| `src/translation.ts`    | 原文と翻訳の段落を対応させ、訳し漏れを探す                 |
-| `src/html.ts`           | 見出し・画像・リンクの抽出と警告                           |
-| `src/images.ts`         | アップロードする画像の種類と大きさの確認                   |
-| `src/comments.ts`       | プレビュー画面から届いたコメントの検証と受け渡し           |
-| `src/workspace.ts`      | 作業フォルダの読み書き                                     |
-| `src/preview-page.ts`   | `preview.html` の生成                                      |
-| `src/preview-assets.ts` | プレビュー画面の CSS とスクリプト                          |
-| `src/preview-server.ts` | プレビューの表示とコメントの受け取りをするローカルサーバー |
-| `test/fake-zendesk.ts`  | テスト用の偽の Zendesk。実際の API の挙動に合わせる        |
+| ファイル                | 役割                                                        |
+| ----------------------- | ----------------------------------------------------------- |
+| `src/server.ts`         | ツールの定義と入力の検証                                    |
+| `src/articles.ts`       | 各ツールの処理                                              |
+| `src/zendesk.ts`        | Help Center API の呼び出しと応答の検証                      |
+| `src/auth.ts`           | OAuth のログインとトークンの更新                            |
+| `src/setup.ts`          | `pnpm configure` の質問と、Claude Code への登録             |
+| `src/diff.ts`           | 記事を段落などの単位に分け、差分を計算する                  |
+| `src/translation.ts`    | 原文と翻訳の段落を対応させ、訳し漏れを探す                  |
+| `src/html.ts`           | 見出し・画像・リンクの抽出と警告                            |
+| `src/images.ts`         | アップロードする画像の種類と大きさの確認                    |
+| `src/comments.ts`       | プレビュー画面から届いたコメントの検証と受け渡し            |
+| `src/workspace.ts`      | 作業フォルダの読み書き                                      |
+| `src/preview-page.ts`   | `preview.html` の生成                                       |
+| `src/preview-assets.ts` | プレビュー画面の CSS とスクリプト                           |
+| `src/preview-server.ts` | プレビューの表示とコメントの受け取りをするローカルサーバー  |
+| `test/fake-zendesk.ts`  | テスト用の偽の Zendesk。実際の API の挙動に合わせる         |
+| `test/browser/`         | プレビュー画面を Chromium・WebKit・Firefox で操作するテスト |
 
 ## 確認
 
-変更したら `pnpm check` を通す（整形・lint・型・テスト・ビルド。CI と同じ）。
+変更したら `pnpm check` を通す（固有情報・整形・lint・型・テスト・ビルド）。
+
+`src/preview-*.ts` か `src/comments.ts` を変えたら、`pnpm test:browser` も通す。画面のバグは `pnpm check` では見つからない。初回は `pnpm exec playwright install chromium webkit firefox` を実行する。1 つだけなら `--project webkit` を付ける。CI は両方を実行する。
+
+- 画面のバグを直すときは、先に `test/browser/` に失敗するテストを書く
+- 見た目を変えたら、スクリーンショットでも確かめる。明るい表示・暗い表示・スマホの幅を見る
 
 `src/zendesk.ts` を変えたときは、実際の Help Center でも確かめる。読み取りだけで、Zendesk には書き込まない。サブドメインと記事 ID はユーザーに聞く。
 
@@ -52,6 +58,24 @@ ZENDESK_SUBDOMAIN=example pnpm smoke 123456789
 ```
 
 実際の API が想定と違ったら、`test/fake-zendesk.ts` を同じ挙動に直し、失敗するテストを書いてから修正する。
+
+## プレビュー画面の注意点
+
+- 記事の iframe は `allow-scripts` が無い。Chromium と Firefox は、親のページが枠の中に付けたリスナーを実行するが、WebKit は版によって違う（26.0 は実行せず、27.2 は実行する）。実行しないときは選択の変化を定期的に調べて代わりにする。1 つのブラウザで動いても、ほかで動くとは限らない
+- iframe の `load` を待たない。記事の画像をすべて読み込むまで来ないので、その間は何も操作できなくなる
+- `PAGE_SCRIPT` はテンプレートリテラルの中にある。バックスラッシュは 2 つ書く（`'\\n'`）。`\/` は `/` になり、正規表現が壊れる
+- クリップボードの `text/plain` に HTML のソースを入れない。文字だけを使う貼り付けで、タグが本文に出る。ソースは「HTML をコピー」だけで渡す
+- Zendesk の編集画面に書式つきで貼れることは、実際の画面で確かめた（2027-01）
+- 左右の列は同じ行の中に並ぶので、ブラウザの選択は隣の列も含む。選び始めた列だけを使う。Firefox の選択は、複数の範囲に分かれることがある
+- 書いたコメントを、操作の途中で失わせない。ほかの場所を選んだとき、送信に失敗したとき、編集をやめたときも残す
+- Playwright の `mouse.move` は、ボタンを押したままこの iframe の上で動かすと止まる。ドラッグは CDP で送るか、クリックと Shift+クリックで代える。座標は整数にする
+
+## 進め方
+
+- 変更は PR を作らずに `main` へ入れてよい。push すると公開されるので、先にユーザーに確認する。push したら CI の結果まで見る
+- ツールを増やしたり変えたりしたら、Claude Code で MCP をつなぎ直すまで、前のサーバーが動き続ける
+- Claude Code は、2 分を超えるツールの呼び出しを裏に回し、応答のないまま 30 分たつと打ち切る。長く待つツールは、それより短く終える
+- `save_draft` と `upload_image` は本物の Zendesk に書き込む。動作確認のために、ユーザーに確認せずに使わない
 
 ## Help Center API の注意点
 

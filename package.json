@@ -1,6 +1,6 @@
 {
   "name": "zendesk-help-center-mcp",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "private": true,
   "description": "Local MCP server for reading and safely editing Zendesk Help Center articles",
   "license": "MIT",
@@ -18,13 +18,16 @@
   "scripts": {
     "configure": "pnpm build && node dist/index.js setup",
     "build": "tsc -p tsconfig.build.json",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p test/browser",
     "lint": "oxlint --deny-warnings",
     "test": "vitest run",
+    "test:browser": "vitest run --config vitest.browser.config.ts",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "check": "pnpm run \"/^(format:check|lint|typecheck|test|build)$/\"",
-    "smoke": "pnpm build && node scripts/smoke.mjs"
+    "private:check": "node scripts/check-private.mjs",
+    "check": "pnpm run \"/^(format:check|private:check|lint|typecheck|test|build)$/\"",
+    "smoke": "pnpm build && node scripts/smoke.mjs",
+    "prepare": "git config core.hooksPath .githooks || true"
   },
   "dependencies": {
     "@modelcontextprotocol/server": "2.6.0",
@@ -38,6 +41,7 @@
     "@modelcontextprotocol/client": "2.6.0",
     "@types/node": "^26.6.12",
     "oxlint": "^1.100.0",
+    "playwright": "^1.66.1",
     "prettier": "^3.10.3",
     "typescript": "^7.1.2",
     "vitest": "^5.1.2"

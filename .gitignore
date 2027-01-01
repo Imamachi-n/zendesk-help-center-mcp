@@ -158,3 +158,6 @@ vite.config.ts.timestamp-*
 
 # Working files written by the MCP server
 .zendesk-help-center/
+
+# Names that must not appear in this public repository
+.private-terms
