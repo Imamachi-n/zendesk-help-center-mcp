@@ -329,7 +329,7 @@ describe('preview_change', () => {
   it('warns about what readers would lose', async () => {
     const file = await edit(
       'ja',
-      () => '<h2>招待</h2><p onclick="x()">説明</p><img src="local.png">',
+      () => '<h2>招待</h2><p onclick="x()">説明</p><img src="file:///local.png">',
     );
     const { warnings } = await ok('preview_change', preview(file));
     expect(warnings).toEqual([
@@ -427,7 +427,8 @@ describe('preview_change', () => {
   });
 
   it('never lets article HTML run in the preview page', async () => {
-    const hostile = '"><script>alert(1)</script><img src="x" onerror="alert(2)"><b>太字</b>';
+    const hostile =
+      '"><script>alert(1)</script><img src="https://example.com/x" onerror="alert(2)"><b>太字</b>';
     const file = await edit('ja', () => `<p>${hostile}</p>${hostile}`);
     const { previewFile } = await ok('preview_change', preview(file, { title: hostile }));
     const page = await readFile(previewFile, 'utf8');
@@ -908,5 +909,111 @@ describe('preview_new_article with several languages', () => {
     const alone = path.basename(path.dirname(languages[1].diffFile));
     expect(await fails('save_draft', { change_id: alone })).toContain('not saved yet');
     expect(zendesk.writes).toEqual([]);
+  });
+});
+
+describe('pictures next to the article', () => {
+  // 1x1 pixel PNG
+  const png = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+    'base64',
+  );
+  const other = Buffer.concat([png, Buffer.from('other')]);
+  const shown = `data:image/png;base64,${png.toString('base64')}`;
+  const put = async (name: string, data: Buffer | string) => {
+    const file = path.join(workspace, name);
+    await mkdir(path.dirname(file), { recursive: true });
+    await writeFile(file, data);
+  };
+  const languages = [
+    { locale: 'ja', title: '新しい', body_path: 'new/ja.html' },
+    { locale: 'en-us', title: 'New', body_path: 'new/en.html' },
+  ];
+  const previewNew = (count = 2) => ({ section_id: 20, languages: languages.slice(0, count) });
+  beforeEach(async () => {
+    token = 'token';
+    await put('new/images/一覧 1.png', png);
+    await put('new/images/b.png', other);
+  });
+
+  it('are in Zendesk before the page opens, and in what is saved', async () => {
+    const html = `<p>説明</p>\n<!-- <img src="images/c.png"> --><ul><li>1<li><img alt='A &amp; "b"' src="images/一覧 1.png"/></ul>`;
+    await put('new/ja.html', html);
+    await put('new/en.html', '<p>a</p><img src="images/一覧 1.png" alt="a" width="50">');
+    let uploadsWhenOpened = -1;
+    opened.push = (url) => {
+      uploadsWhenOpened = zendesk.media.length;
+      return opened.concat(url).length;
+    };
+    const set = await ok('preview_new_article', previewNew());
+    expect(uploadsWhenOpened).toBe(1);
+    expect(set.uploadedImages).toEqual(['new/images/一覧 1.png']);
+    expect(set.next).toContain('uploaded');
+    expect(zendesk.media).toEqual(['一覧 1.png']);
+    const page = await readFile(set.previewFile, 'utf8');
+    expect(page).toContain(shown);
+    expect(page).not.toContain('アップロードしていない画像');
+
+    const after = async (i: number) =>
+      readFile(path.join(path.dirname(set.languages[i].diffFile), 'after.html'), 'utf8');
+    // The file of the user, and all of the HTML around the picture, stay as they were.
+    expect(await readFile(path.join(workspace, 'new/ja.html'), 'utf8')).toBe(html);
+    const tag = /<img alt=[^>]*>/;
+    expect((await after(0)).replace(tag, '')).toBe(html.replace(tag, ''));
+    const img = parse(await after(0)).querySelector('img')!;
+    expect(img.attributes).toEqual({
+      alt: 'A & "b"',
+      src: '/guide-media/KEY1',
+      width: '1',
+      height: '1',
+    });
+    expect(await after(1)).toContain('width="50"');
+    expect(await after(1)).not.toContain('height');
+
+    expect(await ok('save_draft', { change_id: set.changeId })).toMatchObject({ allSaved: true });
+    const sent = zendesk.writes.find((w) => w.path.endsWith('sections/20/articles'))!;
+    expect(sent.body.article.body).toBe(await after(0));
+  });
+
+  it('are uploaded once, however often the article is previewed', async () => {
+    const html = (b: string, c: string) => `<p>a</p><img ${b}><p>中</p><img ${c}><p>z</p>`;
+    await put('new/ja.html', html('src="images/b.png" alt="b"', 'src="images/一覧 1.png" alt="c"'));
+    const first = await ok('preview_new_article', previewNew(1));
+    const after = path.join(path.dirname(first.previewFile), 'after.html');
+    const tag = (key: string, alt: string) =>
+      `src="/guide-media/${key}" alt="${alt}" width="1" height="1"`;
+    expect(await readFile(after, 'utf8')).toBe(html(tag('KEY1', 'b'), tag('KEY2', 'c')));
+    const again = await ok('preview_new_article', previewNew(1));
+    expect(again).toMatchObject({ changeId: first.changeId, uploadedImages: [] });
+    expect(again.next).not.toContain('uploaded');
+    expect(zendesk.media).toHaveLength(2);
+  });
+
+  it.each([
+    ['is missing', '<img src="images/none.png" alt="a">', 'File not found'],
+    ['has no description', '<img src="images/b.png">', 'alt text'],
+    ['is not a picture', '<img src="ja.html" alt="a">', 'is not a PNG'],
+    ['is outside the workspace', '<img src="../../out.png" alt="a">', 'outside the workspace'],
+  ])('are not sent at all when one of them %s', async (_what, broken, message) => {
+    await writeFile(path.join(path.dirname(workspace), 'out.png'), png);
+    await put('new/ja.html', '<p>a</p><img src="images/b.png" alt="b">');
+    await put('new/en.html', `<p>a</p>${broken}`);
+    expect(await fails('preview_new_article', previewNew())).toContain(message);
+    expect(zendesk.writes).toEqual([]);
+    expect(opened).toEqual([]);
+  });
+
+  it('need a login, and work for an article that is already there', async () => {
+    zendesk.article.ja!.body += '<p><img src="gone.png"></p>';
+    await ok('get_article', { article_id: 100 });
+    await put('articles/100/ja/a.png', png);
+    const file = await edit('ja', (html) => `${html}<p><img src="a.png" alt="a"></p>`);
+    token = undefined;
+    expect(await fails('preview_change', preview(file))).toContain('log_in');
+    token = 'token';
+    const result = await ok('preview_change', preview(file));
+    expect(result.imagesAdded).toEqual(['/guide-media/KEY1']);
+    // It was broken before this change, so it does not get in the way.
+    expect(result.warnings).toEqual([expect.stringContaining('gone.png')]);
   });
 });

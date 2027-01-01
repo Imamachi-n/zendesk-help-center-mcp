@@ -104,7 +104,7 @@ Windows では、`option` の代わりに `Alt` を押す。文字の入力中�
 | `preview_change`      | 編集した HTML を今の記事と比べ、警告とプレビュー画面を作る。複数の言語もまとめられる |
 | `preview_new_article` | 新しい記事のプレビュー画面を作る。複数の言語もまとめられる                           |
 | `get_comments`        | プレビュー画面で書いたコメントと画像を受け取る                                       |
-| `upload_image`        | 作業フォルダの画像を Zendesk のメディアライブラリに上げ、本文に入れる HTML を返す    |
+| `upload_image`        | 作業フォルダの画像を、プレビューを作らずに Zendesk のメディアライブラリに上げる      |
 | `save_draft`          | プレビューした内容を、変更 ID を指定して下書きとして保存する                         |
 
 ## セットアップ
@@ -167,10 +167,17 @@ Claude Code を開き直して、次のように頼む。
   ```json
   {
     "permissions": {
-      "ask": ["mcp__zendesk-help-center__save_draft", "mcp__zendesk-help-center__upload_image"]
+      "ask": [
+        "mcp__zendesk-help-center__save_draft",
+        "mcp__zendesk-help-center__upload_image",
+        "mcp__zendesk-help-center__preview_change",
+        "mcp__zendesk-help-center__preview_new_article"
+      ]
     }
   }
   ```
+
+  プレビューのツールは、本文に手元の画像があるときだけアップロードする。画像がなくても確認が出るので、画像を使わないなら下の 2 つは要らない
 
 ## 設定
 
@@ -189,7 +196,7 @@ Claude Code を開き直して、次のように頼む。
 2. `current.html` を同じフォルダの `new.html` にコピーし、`new.html` を編集する
 3. `preview_change` を実行し、自動で開いた画面で確かめる。閉じてしまったら、返ってきたリンク（`http://127.0.0.1:41574/…`）を開く
    - 画面の使い方は[プレビュー画面](#プレビュー画面)を見る
-   - 画像を足すときは、画像ファイルを作業フォルダに置いて `upload_image` で上げ、返ってきた HTML を `new.html` に入れる
+   - 画像を足すときは、画像ファイルを作業フォルダに置き、`new.html` に `<img src="images/a.png" alt="画像の説明">` のように書く。`src` は `new.html` からの相対パス。プレビューを作るときに Zendesk に上げてから、画面を開く。上げた画像は消せないので、個人情報や社外秘が写っていないかを先に確かめる
    - 複数の言語は、1 回の `preview_change` か `preview_new_article` にまとめて渡す。1 つの画面に並び、上のボタンで切り替えられる。`save_draft` も 1 回で済む
 4. 直したいところがあれば、プレビュー画面でコメントする
    - 「Claude に送る」を押してから、チャットで「コメントを見て」と伝えると、Claude が `get_comments` で受け取って直す

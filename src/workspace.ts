@@ -120,8 +120,10 @@ export class Workspace {
     await this.#createRoot();
     await mkdir(dir, { recursive: true });
     await writeFile(path.join(dir, file), bytes);
-    const index = [...(await this.uploads()), { ...upload, file }];
+    const added = { ...upload, file };
+    const index = [...(await this.uploads()), added];
     await this.write(dir, { 'index.json': `${JSON.stringify(index, null, 2)}\n` });
+    return added;
   }
 
   async uploads(): Promise<Upload[]> {

@@ -3,12 +3,20 @@ import * as z from 'zod/v4';
 import { CommentInbox, readComments } from './comments.js';
 import type { Config } from './config.js';
 import { alignBlocks, diffLines, toBlocks, type Row } from './diff.js';
-import { findWarnings, headings, images, links, removedFrom } from './html.js';
-import { readImage } from './images.js';
+import {
+  findWarnings,
+  headings,
+  images,
+  links,
+  localImages,
+  removedFrom,
+  replaceImages,
+} from './html.js';
+import { readImage, type ImageFile } from './images.js';
 import { renderPreviewPage, type ChangeKind, type PreviewView } from './preview-page.js';
 import { PreviewServer } from './preview-server.js';
 import { pairTranslation, translationWarnings } from './translation.js';
-import { sha256, Workspace } from './workspace.js';
+import { sha256, Workspace, type Upload } from './workspace.js';
 import type { DraftContent, Section, Translation, ZendeskClient } from './zendesk.js';
 
 const MAX_DIFF_LINES = 200;
@@ -229,15 +237,17 @@ export class Articles {
   }
 
   async previewChange(articleId: number, edits: LanguageEdit[]) {
-    return this.#describe(await this.#prepareEdits(articleId, edits));
+    const { prepared, uploaded } = await this.#prepareEdits(articleId, edits);
+    return this.#describe(prepared, uploaded);
   }
 
-  async #describe(prepared: Prepared[]) {
+  async #describe(prepared: Prepared[], uploaded: string[]) {
     const [first, ...others] = prepared;
     if (!first) throw new Error('There is no language to preview');
-    return others.length
-      ? this.#describeLanguages(first.change, prepared)
-      : this.#describeOne(first);
+    const preview = others.length
+      ? await this.#describeLanguages(first.change, prepared)
+      : await this.#describeOne(first);
+    return { ...preview, uploadedImages: uploaded };
   }
 
   /** One page and one id for all languages, so they can be reviewed and saved together. */
@@ -293,8 +303,11 @@ export class Articles {
       if (current && (current.body ?? '') === body && current.title === title) {
         throw new Error(`Nothing changed in ${locale}: it matches what Zendesk has`);
       }
-      contents.push({ locale, current, after: { title, body } });
+      contents.push({ locale, current, bodyPath, after: { title, body } });
     }
+    const uploaded = await this.#uploadPictures(
+      contents.map(({ current, ...content }) => ({ ...content, before: current?.body ?? '' })),
+    );
     // A translation is checked against the text it will sit next to, including an edit in the same preview.
     const original = translations.find((t) => t.locale === article.source_locale);
     const contentOf = ({ title, body }: Translation) => ({ title, body: body ?? '' });
@@ -323,15 +336,55 @@ export class Articles {
         }),
       );
     }
-    return prepared;
+    return { prepared, uploaded };
+  }
+
+  /**
+   * Puts the pictures next to an article into Zendesk and their URLs into the text that is previewed, never into
+   * the file itself. No picture can be taken back, so none is sent before all of them are known to be usable.
+   */
+  async #uploadPictures(
+    contents: { locale: string; bodyPath: string; before: string; after: DraftContent }[],
+  ): Promise<string[]> {
+    const found = new Map<DraftContent, Map<string, { image: ImageFile; file: string }>>();
+    for (const { locale, bodyPath, before, after } of contents) {
+      const pictures = new Map<string, { image: ImageFile; file: string }>();
+      const known = new Set(images(before));
+      for (const { src, alt } of localImages(after.body)) {
+        // Broken before this edit too, so it is not a file that somebody forgot to add.
+        if (known.has(src)) continue;
+        if (!alt)
+          throw new Error(`The image ${src} (${locale}) needs an alt text that describes it`);
+        const file = path.join(path.dirname(bodyPath), src);
+        const image = readImage(await this.#workspace.readInside(file), src);
+        pictures.set(src, { image, file });
+      }
+      found.set(after, pictures);
+    }
+    const uploaded = new Set<string>();
+    for (const [after, pictures] of found) {
+      const uploads = new Map<string, Upload>();
+      for (const [src, { image, file }] of pictures) {
+        const { upload, isNew } = await this.#upload(image, file);
+        uploads.set(src, upload);
+        if (isNew) uploaded.add(file);
+      }
+      after.body = replaceImages(after.body, uploads);
+    }
+    return [...uploaded];
   }
 
   /** The first language is the one the article is written in, and the others are its translations. */
   async previewNewArticle(sectionId: number, languages: NewLanguage[]) {
-    const prepared: Prepared[] = [];
+    const contents = [];
     for (const { locale, title, bodyPath } of languages) {
       const body = await this.#readBody(bodyPath);
       await this.#assertEnabled(locale);
+      contents.push({ locale, bodyPath, before: '', after: { title, body } });
+    }
+    const uploaded = await this.#uploadPictures(contents);
+    const prepared: Prepared[] = [];
+    for (const { locale, after } of contents) {
       const [first] = prepared;
       prepared.push(
         await this.#prepare({
@@ -340,40 +393,41 @@ export class Articles {
           articleId: null,
           locale,
           before: undefined,
-          after: { title, body },
+          after,
           original: undefined,
           source: first && { ...first.after, locale: first.change.locale, before: undefined },
           translationOf: first?.changeId,
         }),
       );
     }
-    return this.#describe(prepared);
+    return this.#describe(prepared, uploaded);
   }
 
-  /** Uploads each picture once: there is no tool to remove one, so a retry must not leave a second copy. */
   async uploadImage(imagePath: string) {
-    const bytes = await this.#workspace.readInside(imagePath);
-    const name = path.basename(imagePath);
-    const image = readImage(bytes, name);
-    const known = await this.#workspace.findUpload(bytes);
-    const url =
-      known?.url ??
-      (await this.#zendesk.uploadImage({
-        bytes,
-        contentType: image.contentType,
-        filename: `${path.parse(name).name}.${image.extension}`,
-      }));
-    const { contentType, width, height } = image;
-    if (!known) {
-      const upload = { url, contentType, width, height };
-      await this.#workspace.rememberUpload(bytes, upload, image.extension);
-    }
+    const image = readImage(await this.#workspace.readInside(imagePath), path.basename(imagePath));
+    const { upload, isNew } = await this.#upload(image, imagePath);
+    const { url, width, height } = upload;
     return {
       url,
       width,
       height,
-      alreadyUploaded: known !== undefined,
+      alreadyUploaded: !isNew,
       html: `<figure class="wysiwyg-image"><img src="${url}" alt="" width="${width}" height="${height}"></figure>`,
+    };
+  }
+
+  /** Uploads each picture once: there is no tool to remove one, so a retry must not leave a second copy. */
+  async #upload({ bytes, extension, ...image }: ImageFile, file: string) {
+    const known = await this.#workspace.findUpload(bytes);
+    if (known) return { upload: known, isNew: false };
+    const url = await this.#zendesk.uploadImage({
+      bytes,
+      contentType: image.contentType,
+      filename: `${path.parse(file).name}.${extension}`,
+    });
+    return {
+      upload: await this.#workspace.rememberUpload(bytes, { ...image, url }, extension),
+      isNew: true,
     };
   }
 

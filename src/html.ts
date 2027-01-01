@@ -36,6 +36,33 @@ const runsScript = (url: string) =>
 /** False for local files that still have to be uploaded: readers could not load them. */
 export const isPublicImage = (src: string) => /^(https?:)?\/\/|^\//i.test(src);
 
+/** Pictures that are files next to the article. A URL such as data: or file: is not one of them. */
+export const localImages = (html: string) =>
+  load(html)
+    .querySelectorAll('img')
+    .map((el) => ({ src: el.getAttribute('src') ?? '', alt: el.getAttribute('alt')?.trim() ?? '' }))
+    .filter(({ src }) => src && !isPublicImage(src) && !/^[a-z][a-z\d+.-]*:/i.test(src));
+
+/** Changes only the tags of these pictures, because serializing the whole article would reformat it. */
+export function replaceImages(
+  html: string,
+  uploads: Map<string, { url: string; width: number; height: number }>,
+): string {
+  let result = html;
+  for (const el of load(html).querySelectorAll('img').reverse()) {
+    const upload = uploads.get(el.getAttribute('src') ?? '');
+    if (!upload) continue;
+    el.setAttribute('src', upload.url);
+    if (!el.hasAttribute('width') && !el.hasAttribute('height')) {
+      el.setAttribute('width', String(upload.width));
+      el.setAttribute('height', String(upload.height));
+    }
+    const [start, end] = el.range;
+    result = result.slice(0, start) + el.toString() + result.slice(end);
+  }
+  return result;
+}
+
 /** Multiset difference: dropping one of two identical images still counts as a removal. */
 export function removedFrom(before: string[], after: string[]): string[] {
   const left = [...after];
