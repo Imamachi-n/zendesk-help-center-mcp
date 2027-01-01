@@ -77,6 +77,11 @@ afterEach(() => {
   }
 });
 
+it('says the version of package.json', async () => {
+  const file = await readFile(path.resolve(import.meta.dirname, '../package.json'), 'utf8');
+  expect(client.getServerVersion()?.version).toBe(JSON.parse(file).version);
+});
+
 it('offers no tool to publish, unpublish, archive or delete', async () => {
   const { tools } = await client.listTools();
   expect(tools.map((t) => t.name).sort()).toEqual([
