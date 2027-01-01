@@ -81,8 +81,13 @@ export function translationWarnings(pairs: Pair[]): string[] {
   }
   const linksOf = (side: 'source' | 'translation') =>
     pairs.flatMap((p) => p[side]?.links ?? []).filter((link) => !link.startsWith('#'));
-  const translated = new Set(linksOf('translation').map(neutral));
-  const lost = [...new Set(linksOf('source'))].filter((link) => !translated.has(neutral(link)));
+  const only = (side: 'source' | 'translation', other: 'source' | 'translation') => {
+    const known = new Set(linksOf(other).map(neutral));
+    return [...new Set(linksOf(side))].filter((link) => !known.has(neutral(link)));
+  };
+  const lost = only('source', 'translation');
   if (lost.length) warnings.push(`原文にあるリンクが翻訳にない: ${lost.join(', ')}`);
+  const invented = only('translation', 'source');
+  if (invented.length) warnings.push(`原文にないリンクが翻訳にある: ${invented.join(', ')}`);
   return warnings;
 }

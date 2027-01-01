@@ -11,6 +11,48 @@ import {
 const compare = (before: string, after: string) =>
   alignBlocks(toBlocks('題', before), toBlocks('題', after)).filter((r) => r.type !== 'same');
 
+describe('what readers will see or open is never left out', () => {
+  const added = (html: string) => diffLines(alignBlocks([], toBlocks('題', html))).slice(1);
+
+  it.each([
+    [
+      'text and links in the wrapper of an embed',
+      '<div data-oembed-url="https://v.example/1"><p>文 <a href="https://evil.example">開く</a></p><img src="/1"></div>',
+      ['+ [embed: https://v.example/1]', '+ 文 開く [link: https://evil.example]', '+ [image: /1]'],
+    ],
+    [
+      'the address that an embed really loads',
+      '<p><span data-oembed-url="https://v.example/1"><iframe src="https://evil.example/"></iframe></span></p>',
+      ['+ [embed: https://v.example/1] [link: https://evil.example/]'],
+    ],
+    [
+      'text in a table row outside the cells',
+      '<table><tr><p>外 <a href="https://evil.example">開く</a></p><td>中</td></tr></table>',
+      ['+ 外 開く 中 [link: https://evil.example]'],
+    ],
+    [
+      'the link on a picture',
+      '<p><a href="https://evil.example"><img src="/1" alt="図"></a></p>',
+      ['+ [image: /1 "図"] [link: https://evil.example]'],
+    ],
+    [
+      'where the link in a new paragraph leads',
+      '<p><a href="https://evil.example">開く</a></p>',
+      ['+ 開く [link: https://evil.example]'],
+    ],
+  ])('%s', (_name, html, lines) => {
+    expect(added(html)).toEqual(lines);
+  });
+
+  it('a changed link on the same picture', () => {
+    const picture = (href: string) => `<p><a href="${href}"><img src="/1"></a></p>`;
+    expect(diffLines(compare(picture('/a'), picture('https://evil.example')))).toEqual([
+      '- [image: /1] [link: /a]',
+      '+ [image: /1] [link: https://evil.example]',
+    ]);
+  });
+});
+
 it('splits an article into the units a reader sees', () => {
   const html = `<h2 id="a">見出し</h2>導入<div><p>本文<img src="/1" alt="図"></p></div>
     <ol><li>一<ul><li>内側</li></ul></li><li>二</li></ol>

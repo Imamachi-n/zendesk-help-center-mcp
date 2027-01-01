@@ -157,9 +157,11 @@ function waitForCode(state: string, onListening: () => void): Promise<string> {
       settle();
     };
     const server = createServer((request, response) => {
-      const url = new URL(request.url ?? '/', REDIRECT_URI);
+      const target = request.url ?? '/';
+      // Any website can send requests here, and "//" for one is not a URL.
+      const url = URL.canParse(target, REDIRECT_URI) ? new URL(target, REDIRECT_URI) : undefined;
       // Anything without our state did not come from this login, so it must not end it either.
-      if (url.pathname !== '/callback' || url.searchParams.get('state') !== state) {
+      if (url?.pathname !== '/callback' || url.searchParams.get('state') !== state) {
         response.writeHead(404).end();
         return;
       }

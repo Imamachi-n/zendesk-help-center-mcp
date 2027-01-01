@@ -43,7 +43,7 @@ describe('untranslated text', () => {
   });
 });
 
-it('reports lost links, but not links to the same article in another language', () => {
+it('reports lost and invented links, but not links to the same article in another language', () => {
   const a = (href: string) => `<p><a href="${href}">x</a></p>`;
   const from = 'https://example.zendesk.com/hc/ja/articles/1-題';
   const to = 'https://example.zendesk.com/hc/en-us/articles/1-Title';
@@ -51,5 +51,6 @@ it('reports lost links, but not links to the same article in another language', 
   expect(translationWarnings(pair(a('#top'), a('#other')))).toEqual([]);
   expect(translationWarnings(pair(a('https://a.example/'), a('https://b.example/')))).toEqual([
     expect.stringContaining('https://a.example/'),
+    expect.stringContaining('原文にないリンクが翻訳にある: https://b.example/'),
   ]);
 });

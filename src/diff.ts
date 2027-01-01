@@ -73,38 +73,40 @@ export function toBlocks(title: string, html: string): Block[] {
       line: blocks.length + 1,
     });
   };
-  const addMedia = (el: HTMLElement) =>
-    add(
-      nameOf(el) === 'img'
-        ? {
-            kind: 'img',
-            text: el.getAttribute('alt') ?? '',
-            src: el.getAttribute('src') ?? '',
-            tag: openingTag(el),
-          }
-        : {
-            kind: 'embed',
-            text: '',
-            src:
-              el.getAttribute('data-oembed-url') ??
-              el.getAttribute('src') ??
-              el.querySelector('[src]')?.getAttribute('src') ??
-              '',
-            tag: String(el),
-          },
-    );
+  const addMedia = (el: HTMLElement, link = el.closest('a')?.getAttribute('href')) => {
+    const links = link ? [link] : [];
+    const src = el.getAttribute('src');
+    if (nameOf(el) === 'img') {
+      const text = el.getAttribute('alt') ?? '';
+      add({ kind: 'img', text, src: src ?? '', tag: openingTag(el), links });
+      return;
+    }
+    const inside = el
+      .querySelectorAll('iframe, video, source')
+      .map((child) => child.getAttribute('src'));
+    const sources = [el.getAttribute('data-oembed-url'), src, ...inside].filter((s) => !!s);
+    const [shown = '', ...others] = new Set(sources as string[]);
+    add({ kind: 'embed', text: '', src: shown, tag: String(el), links: [...links, ...others] });
+    // Readers see whatever else the wrapper of an embed contains, so the reviewer has to as well.
+    if (!['iframe', 'video'].includes(nameOf(el))) {
+      const rest = fragment(el.innerHTML);
+      for (const player of rest.querySelectorAll('iframe, video')) player.remove();
+      visit(rest, 0);
+    }
+  };
   const addContent = (kind: string, tag: string, inner: string, extra: Partial<Block> = {}) => {
     const el = fragment(inner);
     const media = el
       .querySelectorAll(`img, ${EMBED}`)
-      .filter((m) => !(m.parentNode as HTMLElement | null)?.closest?.('[data-oembed-url]'));
-    for (const m of media) m.remove();
+      .filter((m) => !(m.parentNode as HTMLElement | null)?.closest?.('[data-oembed-url]'))
+      .map((m) => ({ m, link: m.closest('a')?.getAttribute('href') }));
+    for (const { m } of media) m.remove();
     const text = el.text.trim();
     if (text) {
       const links = el.querySelectorAll('a').map((a) => a.getAttribute('href') ?? '');
       add({ kind, tag, text, html: el.innerHTML.trim(), links, ...extra });
     }
-    media.forEach(addMedia);
+    for (const { m, link } of media) addMedia(m, link);
   };
 
   const visit = (parent: HTMLElement, depth: number) => {
@@ -141,9 +143,14 @@ export function toBlocks(title: string, html: string): Block[] {
         for (const list of nested) visit(list as HTMLElement, depth + 1);
       } else if (name === 'tr') {
         flush();
-        const cells = node.childNodes.filter((c) => ['td', 'th'].includes(nameOf(c)));
-        const html = (cells as HTMLElement[])
-          .map((c) => `<span data-cell="${nameOf(c)}">${c.innerHTML}</span>`)
+        // Browsers also show what is in a row but not in a cell.
+        const html = node.childNodes
+          .filter((c) => !isText(c) || c.text.trim())
+          .map((c) =>
+            ['td', 'th'].includes(nameOf(c))
+              ? `<span data-cell="${nameOf(c)}">${(c as HTMLElement).innerHTML}</span>`
+              : String(c),
+          )
           .join('\u2002');
         addContent('tr', openingTag(node), html);
       } else if (LEAVES.has(name)) {
@@ -204,6 +211,7 @@ const identity = (b: Block) =>
     squash(b.html),
     b.text && squash(b.text),
     b.src,
+    b.links,
     b.marker && 'li',
   ]);
 
@@ -263,8 +271,10 @@ export function alignBlocks(before: Block[], after: Block[]): Row[] {
   return rows;
 }
 
-/** What an edited block changed besides its text: link targets, and tags or attributes. */
+/** What a block changed besides its text: link targets, and tags or attributes. */
 export function hiddenChanges(row: Row, side: 'before' | 'after') {
+  // The text of a new link says nothing about where it leads.
+  if (row.type === 'add') return { links: row.after.links, tags: [] };
   if (row.type !== 'mod') return { links: [], tags: [] };
   const [own, other] = side === 'before' ? [row.before, row.after] : [row.after, row.before];
   return {
@@ -285,16 +295,17 @@ export function diffLines(rows: Row[]): string[] {
   return rows.flatMap((row) => {
     if (row.type === 'same') return [];
     if (row.type === 'del') return [`- ${describe(row.before)}`];
-    if (row.type === 'add') return [`+ ${describe(row.after)}`];
-    const line = (side: 'before' | 'after') => {
+    const line = (b: Block, side: 'before' | 'after') => {
       const hidden = hiddenChanges(row, side);
       const notes = [
         ...hidden.links.map((link) => ` [link: ${link}]`),
         ...hidden.tags.map((tag) => ` [html: ${tag}]`),
       ];
-      return describe(row[side]) + notes.join('');
+      // On one line, so that a line break in an address cannot pass for another change.
+      return squash(describe(b) + notes.join(''));
     };
-    return [`- ${line('before')}`, `+ ${line('after')}`];
+    const added = `+ ${line(row.after, 'after')}`;
+    return row.type === 'add' ? [added] : [`- ${line(row.before, 'before')}`, added];
   });
 }
 

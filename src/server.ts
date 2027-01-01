@@ -19,7 +19,7 @@ const json = (value: unknown): CallToolResult => ({
 
 export function createServer(articles: Articles, login?: () => Promise<void>): McpServer {
   const server = new McpServer(
-    { name: 'zendesk-help-center', version: '0.6.0' },
+    { name: 'zendesk-help-center', version: '0.6.1' },
     {
       instructions: [
         'Reads Zendesk Help Center articles, previews edits and saves them as drafts. It cannot publish.',

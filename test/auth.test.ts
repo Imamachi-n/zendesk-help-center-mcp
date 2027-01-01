@@ -119,6 +119,7 @@ describe('login', () => {
   it('ignores a callback that did not come from this login', async () => {
     await auth().login(async (url) => {
       expect((await visit(url, { state: 'forged', code: 'evil' })).status).toBe(404);
+      expect((await fetch(`${new URL(REDIRECT_URI).origin}//`)).status).toBe(404);
       void visit(url);
     });
     expect(sent).toMatchObject([{ code: 'the-code' }]);

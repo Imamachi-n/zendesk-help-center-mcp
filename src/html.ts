@@ -22,6 +22,17 @@ const attributes = (html: string, selector: string, name: string) =>
 export const images = (html: string) => attributes(html, 'img', 'src');
 export const links = (html: string) => attributes(html, 'a', 'href');
 
+// Browsers end some malformed comments earlier than the parser does, and then show the rest.
+const comments = (html: string) => html.match(/<!--[^]*?(?:-->|$)/g) ?? [];
+
+// Browsers ignore control characters and spaces in front of and inside the scheme.
+const runsScript = (url: string) =>
+  [...url]
+    .filter((c) => c > ' ')
+    .join('')
+    .toLowerCase()
+    .startsWith('javascript:');
+
 /** False for local files that still have to be uploaded: readers could not load them. */
 export const isPublicImage = (src: string) => /^(https?:)?\/\/|^\//i.test(src);
 
@@ -67,11 +78,21 @@ export function findWarnings(before: string, after: string): string[] {
     .querySelectorAll('*')
     .some(
       (el) =>
-        el.tagName === 'SCRIPT' ||
+        ['SCRIPT', 'OBJECT', 'EMBED', 'BASE', 'META'].includes(el.tagName) ||
         Object.entries(el.attributes).some(
-          ([name, value]) => /^on/i.test(name) || /^\s*javascript:/i.test(value),
+          ([name, value]) => /^(on|srcdoc$)/i.test(name) || runsScript(value),
         ),
     );
-  if (unsafe) warnings.push('スクリプト（script タグ、on 属性、javascript: のリンク）が入っている');
+  if (unsafe) {
+    warnings.push(
+      'スクリプトなど、プレビューで確かめられないもの（script・object・embed・base・meta タグ、on・srcdoc 属性、javascript: のリンク）が入っている',
+    );
+  }
+  const hidden = removedFrom(comments(after), comments(before));
+  if (hidden.length) {
+    warnings.push(
+      `プレビューに出ない HTML コメントが増えている: ${hidden.map((c) => c.slice(0, 80)).join(', ')}`,
+    );
+  }
   return warnings;
 }

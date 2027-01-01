@@ -1,5 +1,7 @@
 import path from 'node:path';
 
+export const DEFAULT_WORKSPACE = '.zendesk-help-center';
+
 export interface Config {
   subdomain: string;
   workspace: string;
@@ -16,7 +18,7 @@ export function loadConfig(env: NodeJS.ProcessEnv, cwd: string): Config {
   }
   return {
     subdomain: subdomain.toLowerCase(),
-    workspace: path.resolve(cwd, env.ZENDESK_HC_WORKSPACE?.trim() || '.zendesk-help-center'),
+    workspace: path.resolve(cwd, env.ZENDESK_HC_WORKSPACE?.trim() || DEFAULT_WORKSPACE),
     clientId: env.ZENDESK_OAUTH_CLIENT_ID?.trim() || undefined,
   };
 }

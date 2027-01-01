@@ -120,7 +120,7 @@ describe('get_article', () => {
     expect(result.notFound).toEqual(['th']);
   });
 
-  it('ignores its files in Git, but only in a folder that it made itself', async () => {
+  it('ignores its files in Git, but not in a folder that may be a repository', async () => {
     const files = { 'a.html': 'a' };
     const made = path.join(workspace, 'made');
     await new Workspace(made).write(path.join(made, '1'), files);
@@ -131,6 +131,12 @@ describe('get_article', () => {
     await writeFile(path.join(existing, '.gitignore'), 'dist\n');
     await new Workspace(existing).write(path.join(existing, '1'), files);
     expect(await readFile(path.join(existing, '.gitignore'), 'utf8')).toBe('dist\n');
+
+    // Claude creates this one itself when it writes a new article.
+    const standard = path.join(workspace, '.zendesk-help-center');
+    await mkdir(standard);
+    await new Workspace(standard).write(path.join(standard, '1'), files);
+    expect(await readFile(path.join(standard, '.gitignore'), 'utf8')).toBe('*\n');
   });
 
   it('leaves edited files alone when fetched again', async () => {
@@ -212,6 +218,17 @@ describe('preview_change', () => {
       expect.stringContaining('local.png'),
       expect.stringContaining('スクリプト'),
     ]);
+  });
+
+  it.each([
+    ['<a href="java&#10;script:x()">a</a>', 'スクリプト'],
+    ['<iframe srcdoc="a"></iframe>', 'スクリプト'],
+    ['<object data="https://example.com/"></object>', 'スクリプト'],
+    ['<!-- a --!><p>b</p>', 'HTML コメント'],
+  ])('warns about what the preview cannot show: %s', async (added, warning) => {
+    const file = await edit('ja', (html) => `${html}<p>a</p>${added}`);
+    const { warnings } = await ok('preview_change', preview(file));
+    expect(warnings).toEqual([expect.stringContaining(warning)]);
   });
 
   it('shows a link that changed behind the same text', async () => {

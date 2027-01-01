@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { DEFAULT_WORKSPACE } from './config.js';
 
 export const sha256 = (data: string | Buffer) => createHash('sha256').update(data).digest('hex');
 
@@ -31,15 +32,25 @@ export class Workspace {
   }
 
   async write(dir: string, files: Record<string, string>) {
-    // Drafts do not belong in the repository of whatever project happens to be open. A folder that
-    // was there before may be a repository of its own, so its .gitignore is left alone.
-    if (await mkdir(this.root, { recursive: true })) {
-      await writeFile(path.join(this.root, '.gitignore'), '*\n', 'utf8');
-    }
+    await this.#createRoot();
     await mkdir(dir, { recursive: true });
     await Promise.all(
       Object.entries(files).map(([name, text]) => writeFile(path.join(dir, name), text, 'utf8')),
     );
+  }
+
+  /**
+   * Drafts do not belong in the repository of whatever project happens to be open. Any other folder that was
+   * there before may be a repository of its own, so nothing is ignored in it.
+   */
+  async #createRoot() {
+    const created = await mkdir(this.root, { recursive: true });
+    if (!created && path.basename(this.root) !== DEFAULT_WORKSPACE) return;
+    try {
+      await writeFile(path.join(this.root, '.gitignore'), '*\n', { flag: 'wx' });
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+    }
   }
 
   async saveSnapshot(articleId: number, locale: string, { body, ...meta }: Snapshot) {
@@ -97,6 +108,7 @@ export class Workspace {
   async rememberUpload(bytes: Buffer, upload: Omit<Upload, 'file'>, extension: string) {
     const file = `${sha256(bytes)}.${extension}`;
     const dir = path.join(this.root, 'uploads');
+    await this.#createRoot();
     await mkdir(dir, { recursive: true });
     await writeFile(path.join(dir, file), bytes);
     const index = [...(await this.uploads()), { ...upload, file }];
