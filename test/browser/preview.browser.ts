@@ -44,7 +44,7 @@ describe(name, () => {
   async function edit(added: string, last = '終わり。') {
     const file = path.join(workspace, 'articles/100/ja/new.html');
     await writeFile(file, BODY.replace(FIRST, added + FIRST).replace('終わり。', last));
-    return articles.previewChange(100, { locale: 'ja', bodyPath: file });
+    return articles.previewChange(100, [{ locale: 'ja', bodyPath: file }]);
   }
 
   beforeEach(async () => {
@@ -499,7 +499,7 @@ describe(name, () => {
     const file = path.join(workspace, 'articles/100/ja/new.html');
     const changed = BODY.replace(`<p>${FIRST}</p>`, '').replace('ここまで', 'そこまで');
     await writeFile(file, `${changed}<p>足した段落。</p>`);
-    const { previewUrl } = await articles.previewChange(100, { locale: 'ja', bodyPath: file });
+    const { previewUrl } = await articles.previewChange(100, [{ locale: 'ja', bodyPath: file }]);
     await page.emulateMedia({ colorScheme });
     await page.goto(previewUrl!, { waitUntil: 'commit' });
     await ready();
@@ -584,7 +584,7 @@ describe(name, () => {
     );
     const added = '<table><tr><td>次の表</td></tr><tr><td>その二行目</td></tr></table>';
     await writeFile(file, changed.replace('</table>', `</table>${added}`));
-    const { previewUrl } = await articles.previewChange(100, { locale: 'ja', bodyPath: file });
+    const { previewUrl } = await articles.previewChange(100, [{ locale: 'ja', bodyPath: file }]);
     await page.goto(previewUrl!, { waitUntil: 'commit' });
     await ready();
     await page.locator('.unfold').click();
@@ -605,7 +605,7 @@ describe(name, () => {
   it('keeps the buttons for the next change under the pointer, also with warnings', async () => {
     const body = path.join(workspace, 'en.html');
     await writeFile(body, BODY.replace(`<p>${SECOND}</p>`, '').replace('<p>終わり。</p>', ''));
-    const languages = await articles.previewLanguages(
+    const languages = await articles.previewChange(
       100,
       ['en-us', 'th'].map((locale) => ({ locale, title: 'Title', bodyPath: body })),
     );
@@ -815,7 +815,7 @@ describe(name, () => {
         await writeFile(path.join(workspace, `${locale}.html`), body);
         return { locale, bodyPath: `${locale}.html` };
       };
-      const { previewUrl } = await articles.previewLanguages(100, [
+      const { previewUrl } = await articles.previewChange(100, [
         await file('ja', JAPANESE.replace('8:00', '7:30').replace('終わりです', 'おしまいです')),
         await file('en-us', ENGLISH.replace('8:00', '7:30').replace('Click Add', 'Press Add')),
         { ...(await file('th', ENGLISH.replace(/>[^<]+</g, '>ตัวอย่าง<'))), title: 'ตัวอย่าง' },
@@ -901,7 +901,7 @@ describe(name, () => {
     });
 
     it('gives both keys to the only other language', async () => {
-      const { previewUrl } = await articles.previewLanguages(100, [
+      const { previewUrl } = await articles.previewChange(100, [
         { locale: 'ja', bodyPath: 'ja.html' },
         { locale: 'en-us', bodyPath: 'en-us.html' },
       ]);
@@ -995,11 +995,33 @@ describe(name, () => {
       expect(first.x + first.width).toBeGreaterThan(tabs.x + 50);
     });
 
+    it('shows a new article on its own, and its translations next to it', async () => {
+      const { previewUrl } = await articles.previewNewArticle(20, [
+        { locale: 'ja', title: '新しい記事', bodyPath: 'ja.html' },
+        { locale: 'en-us', title: 'New article', bodyPath: 'en-us.html' },
+      ]);
+      await page.goto(previewUrl!, { waitUntil: 'commit' });
+      await ready();
+      expect(await page.locator('h1:visible').textContent()).toBe('新しい記事');
+      expect(await columns()).toEqual(['変更後']);
+      expect(await page.locator('.bar [aria-pressed=true]').count()).toBe(0);
+      // There is nothing to paste into yet.
+      expect(await page.locator('.copy').count()).toBe(0);
+      await page.keyboard.press('Alt+ArrowRight');
+      expect(await page.locator('h1:visible').textContent()).toBe('New article');
+      expect(await pressed()).toBe('日本語と比較');
+      expect(await columns()).toEqual(['原文（日本語）', '翻訳（アメリカ英語）']);
+      await page.keyboard.press('Alt+ArrowRight');
+      expect(await columns()).toEqual(['変更後']);
+    });
+
     it('offers both comparisons for a single language too', async () => {
-      const { previewUrl } = await articles.previewChange(100, {
-        locale: 'en-us',
-        bodyPath: 'en-us.html',
-      });
+      const { previewUrl } = await articles.previewChange(100, [
+        {
+          locale: 'en-us',
+          bodyPath: 'en-us.html',
+        },
+      ]);
       await page.goto(previewUrl!, { waitUntil: 'commit' });
       await ready();
       expect(await pressed()).toBe('変更前と比較');

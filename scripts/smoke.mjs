@@ -47,8 +47,7 @@ try {
   await writeFile(edited, `${await readFile(file, 'utf8')}<p>smoke test</p>`);
   const change = await call('preview_change', {
     article_id: articleId,
-    locale,
-    body_path: edited,
+    languages: [{ locale, body_path: edited }],
   });
   assert.deepEqual(change.diff, ['+ smoke test']);
   assert.deepEqual(change.warnings, []);

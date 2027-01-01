@@ -73,17 +73,19 @@ const file = async (name, body) => {
   return name;
 };
 await articles.fetch(100, undefined);
-const change = await articles.previewChange(100, {
-  locale: 'ja',
-  bodyPath: await file('ja.html', NEW),
-});
-const languages = await articles.previewLanguages(100, [
+const change = await articles.previewChange(100, [
+  {
+    locale: 'ja',
+    bodyPath: await file('ja.html', NEW),
+  },
+]);
+const languages = await articles.previewChange(100, [
   { locale: 'en-us', title: 'Book a meeting room', bodyPath: await file('en.html', ENGLISH) },
   { locale: 'th', title: 'ตัวอย่าง', bodyPath: await file('th.html', THAI) },
 ]);
 zendesk.articles[100].translations['en-us'] = { title: 'Book a meeting room', body: ENGLISH };
 await articles.fetch(100, undefined);
-const compared = await articles.previewLanguages(100, [
+const compared = await articles.previewChange(100, [
   { locale: 'ja', bodyPath: 'ja.html' },
   { locale: 'en-us', bodyPath: await file('en-new.html', NEW_ENGLISH) },
 ]);

@@ -14,6 +14,24 @@ const bodyPath = z
   .min(1)
   .describe('HTML file inside the workspace; absolute, or relative to the workspace');
 
+const languagesWith = <T extends z.ZodType>(title: T) =>
+  z
+    .array(
+      z
+        .object({ locale: localeCode, body_path: bodyPath, title })
+        .transform(({ locale, body_path, ...rest }) => ({
+          ...rest,
+          locale: locale.toLowerCase(),
+          bodyPath: body_path,
+        })),
+    )
+    .min(1)
+    .max(20)
+    .refine(
+      (all) => new Set(all.map((l) => l.locale)).size === all.length,
+      'List each locale once',
+    );
+
 const json = (value: unknown): CallToolResult => ({
   content: [{ type: 'text', text: JSON.stringify(value, null, 2) }],
 });
@@ -65,12 +83,12 @@ export function createServer(
   openPreview?: (url: string) => void,
 ): McpServer {
   const server = new McpServer(
-    { name: 'zendesk-help-center', version: '0.11.0' },
+    { name: 'zendesk-help-center', version: '0.12.0' },
     {
       instructions: [
         'Reads Zendesk Help Center articles, previews edits and saves them as drafts. It cannot publish.',
         'To edit: get_article, copy current.html to new.html beside it, edit new.html, then preview_change.',
-        'For several languages: put one HTML file per language in the workspace, then preview_languages. One save_draft saves them all.',
+        'For several languages: put one HTML file per language in the workspace, then list them all in one preview_change or preview_new_article. One save_draft saves them all.',
         'To write a new article: list_sections, write an HTML file in the workspace, then preview_new_article.',
         'To add a picture: put the file in the workspace, get approval, upload_image, then use the returned html with an alt text.',
         'After a preview, tell the user the warnings and end your reply with the full previewUrl on the last line. Do not wait for comments. Get their approval before save_draft.',
@@ -157,70 +175,20 @@ export function createServer(
     {
       title: 'Preview change',
       description:
-        'Compare an edited HTML file with what Zendesk has now and return a diff, warnings, a preview page with both versions side by side and a changeId that identifies exactly this content. Also previews adding a translation, next to the article in its source language. Use preview_languages for more than one language. Does not write to Zendesk. Show the user the warnings and previewUrl as a clickable link.',
+        'Compare edited HTML files of one article with what Zendesk has now, in one or several languages, and return warnings, one preview page and one changeId that identifies exactly this content. Also previews adding translations. Translations are shown next to the source language too, with warnings about missing, extra or untranslated paragraphs and lost links. Put all languages that belong together in one call: save_draft then saves them all. One language also returns its diff, several return a diffFile each. Does not write to Zendesk. Show the user the warnings and previewUrl as a clickable link.',
       inputSchema: z.object({
         article_id: articleId,
-        locale: localeCode,
-        body_path: bodyPath,
-        title: z
-          .string()
-          .optional()
-          .describe('New title. Defaults to the current one; required when adding a translation'),
-      }),
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
-    },
-    async ({ article_id, locale, body_path, title }) =>
-      describePreview(
-        await articles.previewChange(article_id, {
-          locale: locale.toLowerCase(),
-          bodyPath: body_path,
-          title,
-        }),
-        openPreview,
-      ),
-  );
-
-  server.registerTool(
-    'preview_languages',
-    {
-      title: 'Preview several languages',
-      description:
-        'Preview edits or new translations of one article in several languages on one page with a tab per language. Each translation is shown next to the source language, with warnings about missing, extra or untranslated paragraphs and lost links. Returns one changeId that save_draft uses to save every language. Does not write to Zendesk. Show the user the warnings and previewUrl as a clickable link.',
-      inputSchema: z.object({
-        article_id: articleId,
-        languages: z
-          .array(
-            z.object({
-              locale: localeCode,
-              body_path: bodyPath,
-              title: z
-                .string()
-                .optional()
-                .describe('Defaults to the current one; required when adding a translation'),
-            }),
-          )
-          .min(1)
-          .max(20)
-          .refine(
-            (all) => new Set(all.map((l) => l.locale.toLowerCase())).size === all.length,
-            'List each locale once',
-          )
-          .describe('In the order in which they are shown and saved'),
+        languages: languagesWith(
+          z
+            .string()
+            .optional()
+            .describe('New title. Defaults to the current one; required when adding a translation'),
+        ).describe('One or more, in the order in which they are shown and saved'),
       }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
     },
     async ({ article_id, languages }) =>
-      describePreview(
-        await articles.previewLanguages(
-          article_id,
-          languages.map(({ locale, body_path, title }) => ({
-            locale: locale.toLowerCase(),
-            bodyPath: body_path,
-            title,
-          })),
-        ),
-        openPreview,
-      ),
+      describePreview(await articles.previewChange(article_id, languages), openPreview),
   );
 
   server.registerTool(
@@ -242,25 +210,17 @@ export function createServer(
     {
       title: 'Preview new article',
       description:
-        'Preview an HTML file as a new article in a section. Returns warnings, a previewUrl to show the user as a clickable link, and a changeId for save_draft. Does not write to Zendesk. Search first: an existing article may be the better place.',
+        'Preview HTML files as a new article in a section, in one or several languages. Put all languages of the article in one call: save_draft then creates it with all of them. Translations are shown next to the first language. Returns warnings, a previewUrl to show the user as a clickable link, and a changeId for save_draft. Does not write to Zendesk. Search first: an existing article may be the better place.',
       inputSchema: z.object({
         section_id: z.number().int().positive().describe('From list_sections'),
-        locale: localeCode,
-        title: z.string().trim().min(1),
-        body_path: bodyPath,
+        languages: languagesWith(z.string().trim().min(1)).describe(
+          'One or more. The first is the language the article is written in, the others are its translations',
+        ),
       }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
     },
-    async ({ section_id, locale, title, body_path }) =>
-      describePreview(
-        await articles.previewNewArticle({
-          sectionId: section_id,
-          locale: locale.toLowerCase(),
-          title,
-          bodyPath: body_path,
-        }),
-        openPreview,
-      ),
+    async ({ section_id, languages }) =>
+      describePreview(await articles.previewNewArticle(section_id, languages), openPreview),
   );
 
   server.registerTool(
@@ -312,7 +272,7 @@ export function createServer(
     {
       title: 'Save draft to Zendesk',
       description:
-        'Write a previewed change to Zendesk as an unpublished draft: a new article, a new translation, or new text for an existing draft. With a changeId from preview_languages it saves the languages one by one, stops at the first failure, and continues with the rest when called again. Call it only after the user has approved the preview. Never publishes. For a published translation it sends nothing and returns steps for the user instead.',
+        'Write a previewed change to Zendesk as an unpublished draft: a new article, a new translation, or new text for an existing draft. With a changeId for several languages it saves the languages one by one, stops at the first failure, and continues with the rest when called again. Call it only after the user has approved the preview. Never publishes. For a published translation it sends nothing and returns steps for the user instead.',
       inputSchema: z.object({
         change_id: z
           .string()

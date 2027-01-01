@@ -114,6 +114,7 @@ const modesOf = (view: PreviewView): Mode[] => [
 
 function renderModes(view: PreviewView): string {
   const modes = modesOf(view);
+  if (!modes.length) return '';
   const label = (mode: Mode) =>
     mode === 'changes'
       ? `${ICONS.history}変更前と比較`

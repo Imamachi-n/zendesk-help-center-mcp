@@ -66,9 +66,7 @@ async function edit(locale: string, change: (html: string) => string) {
 const isHandler = (attribute: string) => /^on/i.test(attribute);
 const preview = (body_path: string, extra: Record<string, unknown> = {}) => ({
   article_id: 100,
-  locale: 'ja',
-  body_path,
-  ...extra,
+  languages: [{ locale: 'ja', body_path, ...extra }],
 });
 
 // Holds for every test in this file, whatever it does.
@@ -88,7 +86,6 @@ it('offers no tool to publish, unpublish, archive or delete', async () => {
     'list_sections',
     'log_in',
     'preview_change',
-    'preview_languages',
     'preview_new_article',
     'save_draft',
     'search_articles',
@@ -202,8 +199,17 @@ it('opens every kind of preview, and has the client end its reply with the link'
   const body_path = await edit('ja', (html) => `${html}<p>a</p>`);
   const previews = [
     await ok('preview_change', preview(body_path)),
-    await ok('preview_languages', { article_id: 100, languages: [{ locale: 'ja', body_path }] }),
-    await ok('preview_new_article', { section_id: 20, locale: 'ja', title: '新しい', body_path }),
+    await ok('preview_change', {
+      article_id: 100,
+      languages: [
+        { locale: 'ja', body_path },
+        { locale: 'th', body_path, title: 'เชิญ' },
+      ],
+    }),
+    await ok('preview_new_article', {
+      section_id: 20,
+      languages: [{ locale: 'ja', title: '新しい', body_path }],
+    }),
   ];
   for (const { previewUrl, next } of previews) {
     expect(previewUrl).toMatch(/^http:/);
@@ -483,9 +489,7 @@ describe('save_draft', () => {
   const previewNew = async (html = '<h2>はじめに</h2><p><a href="/hc/ja">一覧</a></p>') =>
     ok('preview_new_article', {
       section_id: 20,
-      locale: 'ja',
-      title: '新しい記事',
-      body_path: await newFile(html),
+      languages: [{ locale: 'ja', title: '新しい記事', body_path: await newFile(html) }],
     });
   beforeEach(() => {
     token = 'token';
@@ -691,9 +695,7 @@ describe('upload_image', () => {
     await put('article.html', `<p>説明</p>${html}`);
     const change = await ok('preview_new_article', {
       section_id: 20,
-      locale: 'ja',
-      title: '新しい記事',
-      body_path: 'article.html',
+      languages: [{ locale: 'ja', title: '新しい記事', body_path: 'article.html' }],
     });
     expect(change.warnings).toEqual([]);
     expect(await readFile(change.previewFile, 'utf8')).toContain(
@@ -704,7 +706,7 @@ describe('upload_image', () => {
   });
 });
 
-describe('preview_languages', () => {
+describe('preview_change with several languages', () => {
   const english =
     '<h2 id="h_invite">Invite</h2><p>Click Add now.</p><p><img src="/hc/article_attachments/1" alt="Add"></p><p><a href="#h_invite">Up</a></p>';
   const thai =
@@ -713,7 +715,7 @@ describe('preview_languages', () => {
     { locale: 'en-us', body_path: 'en.html' },
     { locale: 'th', body_path: 'th.html', title: 'เชิญ' },
   ];
-  const previewAll = () => ok('preview_languages', { article_id: 100, languages });
+  const previewAll = () => ok('preview_change', { article_id: 100, languages });
   beforeEach(async () => {
     token = 'token';
     zendesk.containers['sections/20'] = ['ja', 'en-us', 'th'];
@@ -797,14 +799,114 @@ describe('preview_languages', () => {
 
   it('compares a translation with the source text edited in the same preview', async () => {
     await writeFile(path.join(workspace, 'ja.html'), `${zendesk.article.ja!.body}<p>追記</p>`);
-    const set = await ok('preview_languages', {
+    const set = await ok('preview_change', {
       article_id: 100,
       languages: [{ locale: 'ja', body_path: 'ja.html' }, languages[1]],
     });
     expect(set.languages[1].warnings).toEqual([expect.stringContaining('翻訳にない段落が 1 か所')]);
   });
 
-  it('rejects the same language twice', async () => {
-    await fails('preview_languages', { article_id: 100, languages: [languages[1], languages[1]] });
+  it('gives one language the id and the diff of its own change', async () => {
+    const { languages: several } = await previewAll();
+    const one = await ok('preview_change', { article_id: 100, languages: [languages[0]] });
+    expect(one.diff).toContain('+ Click Add now.');
+    expect(path.dirname(several[0].diffFile)).toBe(path.dirname(one.diffFile));
+    expect(await ok('save_draft', { change_id: one.changeId })).toMatchObject({
+      saved: true,
+      locale: 'en-us',
+    });
+  });
+
+  it('rejects the same language twice, no language, and one outside the list', async () => {
+    const twice = [languages[1], { ...languages[1], locale: 'TH' }];
+    expect(await fails('preview_change', { article_id: 100, languages: twice })).toContain('once');
+    const none = await fails('preview_change', { article_id: 100, languages: [] });
+    expect(none).toContain('languages');
+    const outside = await fails('preview_change', { article_id: 100, ...languages[0] });
+    expect(outside).toContain('languages');
+  });
+});
+
+describe('preview_new_article with several languages', () => {
+  const put = (name: string, html: string) => writeFile(path.join(workspace, name), html);
+  const previewNew = (...locales: string[]) =>
+    ok('preview_new_article', {
+      section_id: 20,
+      languages: locales.map((locale) => ({ locale, title: `T ${locale}`, body_path: locale })),
+    });
+  const save = (changeId: string) => ok('save_draft', { change_id: changeId });
+  const created = () => zendesk.writes.filter((w) => w.path.endsWith('sections/20/articles'));
+  beforeEach(async () => {
+    token = 'token';
+    zendesk.containers['sections/20'] = ['ja', 'en-us', 'th'];
+    await put('ja', '<h2>招待</h2><p>「追加」を押します。</p>');
+    await put('en-us', '<h2>Invite</h2><p>Click Add.</p>');
+    await put('th', '<h2>เชิญ</h2>');
+  });
+
+  it('shows the translations next to the first language, and creates one article', async () => {
+    const set = await previewNew('ja', 'en-us', 'th');
+    expect(set.languages).toMatchObject([
+      { locale: 'ja', kind: 'create_article', canSaveAsDraft: true, warnings: [] },
+      { locale: 'en-us', kind: 'add_translation', canSaveAsDraft: true, warnings: [] },
+      { locale: 'th', warnings: [expect.stringContaining('翻訳にない段落が 1 か所')] },
+    ]);
+    const page = parse(await (await fetch(set.previewUrl)).text());
+    const choices = page.querySelectorAll('.lang').map((el) => el.querySelector('.modes')?.text);
+    expect(choices).toEqual([undefined, '日本語と比較', '日本語と比較']);
+    expect(zendesk.writes).toEqual([]);
+
+    expect(await save(set.changeId)).toMatchObject({
+      allSaved: true,
+      languages: ['ja', 'en-us', 'th'].map((locale) => ({ locale, saved: true, articleId: 201 })),
+    });
+    expect(created()).toHaveLength(1);
+    expect(zendesk.articles[201]!.translations).toMatchObject({
+      ja: { title: 'T ja', draft: true },
+      'en-us': { title: 'T en-us', draft: true },
+      th: { title: 'T th', draft: true },
+    });
+  });
+
+  it('does not create the article again when a translation failed', async () => {
+    const { changeId } = await previewNew('ja', 'en-us');
+    let broken = true;
+    zendesk.override = ({ method, path: p }) =>
+      method === 'POST' && broken && p.endsWith('/translations')
+        ? new Response('{}', { status: 500 })
+        : undefined;
+    expect(await save(changeId)).toMatchObject({
+      allSaved: false,
+      languages: [{ saved: true }, { saved: false, error: expect.stringContaining('500') }],
+    });
+    broken = false;
+    expect(await save(changeId)).toMatchObject({
+      allSaved: true,
+      languages: [{ alreadySaved: true }, { saved: true, articleId: 201 }],
+    });
+    expect(created()).toHaveLength(1);
+  });
+
+  it('adds nothing when the article itself could not be created', async () => {
+    const { changeId } = await previewNew('ja', 'en-us');
+    zendesk.override = ({ method }) =>
+      method === 'POST' ? new Response('{}', { status: 500 }) : undefined;
+    expect(await save(changeId)).toMatchObject({ languages: [{ saved: false }, { saved: false }] });
+    expect(zendesk.writes).toHaveLength(1);
+  });
+
+  it('gives another article its own translation, also when that has the same text', async () => {
+    await save((await previewNew('ja', 'en-us')).changeId);
+    await put('ja', '<h2>招待</h2><p>別の記事です。</p>');
+    const { languages } = await save((await previewNew('ja', 'en-us')).changeId);
+    expect(languages).toMatchObject([{ articleId: 202 }, { saved: true, articleId: 202 }]);
+    expect(Object.keys(zendesk.articles[202]!.translations)).toEqual(['ja', 'en-us']);
+  });
+
+  it('does not save a translation without its article', async () => {
+    const { languages } = await previewNew('ja', 'en-us');
+    const alone = path.basename(path.dirname(languages[1].diffFile));
+    expect(await fails('save_draft', { change_id: alone })).toContain('not saved yet');
+    expect(zendesk.writes).toEqual([]);
   });
 });

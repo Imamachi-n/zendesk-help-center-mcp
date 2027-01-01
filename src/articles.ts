@@ -35,6 +35,8 @@ const Change = z.object({
   baseBodySha256: z.string().nullable(),
   title: z.string(),
   bodySha256: z.string(),
+  /** For a translation of an article that does not exist yet: the change that creates it. */
+  translationOf: z.string().optional(),
 });
 type Change = z.infer<typeof Change>;
 
@@ -43,7 +45,7 @@ const LanguageSet = z.object({
   version: z.literal(2),
   subdomain: z.string(),
   kind: z.literal('languages'),
-  articleId: z.number(),
+  articleId: z.number().nullable(),
   changes: z.array(z.object({ locale: z.string(), changeId: z.string() })),
 });
 type LanguageSet = z.infer<typeof LanguageSet>;
@@ -63,6 +65,7 @@ export interface LanguageEdit {
   bodyPath: string;
   title?: string | undefined;
 }
+export type NewLanguage = LanguageEdit & { title: string };
 
 // Derived from the content, so an approval cannot carry over to text edited after the preview.
 const changeIdOf = (change: Change | LanguageSet) =>
@@ -225,14 +228,20 @@ export class Articles {
     };
   }
 
-  async previewChange(articleId: number, edit: LanguageEdit) {
-    const [prepared] = await this.#prepareEdits(articleId, [edit]);
-    return this.#describe(prepared!);
+  async previewChange(articleId: number, edits: LanguageEdit[]) {
+    return this.#describe(await this.#prepareEdits(articleId, edits));
+  }
+
+  async #describe(prepared: Prepared[]) {
+    const [first, ...others] = prepared;
+    if (!first) throw new Error('There is no language to preview');
+    return others.length
+      ? this.#describeLanguages(first.change, prepared)
+      : this.#describeOne(first);
   }
 
   /** One page and one id for all languages, so they can be reviewed and saved together. */
-  async previewLanguages(articleId: number, edits: LanguageEdit[]) {
-    const prepared = await this.#prepareEdits(articleId, edits);
+  async #describeLanguages({ articleId, sectionId }: Change, prepared: Prepared[]) {
     const set: LanguageSet = {
       version: 2,
       subdomain: this.#config.subdomain,
@@ -255,7 +264,7 @@ export class Articles {
       changeId,
       previewUrl: await this.#publishPreview(
         changeId,
-        articleId,
+        articleId ?? `section ${sectionId}`,
         prepared.map((p) => p.change.locale),
       ),
       languages: prepared.map((p) => ({
@@ -317,26 +326,28 @@ export class Articles {
     return prepared;
   }
 
-  async previewNewArticle(input: {
-    sectionId: number;
-    locale: string;
-    title: string;
-    bodyPath: string;
-  }) {
-    const body = await this.#readBody(input.bodyPath);
-    await this.#assertEnabled(input.locale);
-    return this.#describe(
-      await this.#prepare({
-        kind: 'create_article',
-        sectionId: input.sectionId,
-        articleId: null,
-        locale: input.locale,
-        before: undefined,
-        after: { title: input.title, body },
-        original: undefined,
-        source: undefined,
-      }),
-    );
+  /** The first language is the one the article is written in, and the others are its translations. */
+  async previewNewArticle(sectionId: number, languages: NewLanguage[]) {
+    const prepared: Prepared[] = [];
+    for (const { locale, title, bodyPath } of languages) {
+      const body = await this.#readBody(bodyPath);
+      await this.#assertEnabled(locale);
+      const [first] = prepared;
+      prepared.push(
+        await this.#prepare({
+          kind: first ? 'add_translation' : 'create_article',
+          sectionId,
+          articleId: null,
+          locale,
+          before: undefined,
+          after: { title, body },
+          original: undefined,
+          source: first && { ...first.after, locale: first.change.locale, before: undefined },
+          translationOf: first?.changeId,
+        }),
+      );
+    }
+    return this.#describe(prepared);
   }
 
   /** Uploads each picture once: there is no tool to remove one, so a retry must not leave a second copy. */
@@ -414,7 +425,8 @@ export class Articles {
   }
 
   async #saveOne(changeId: string) {
-    const { change, body } = await this.#loadChange(changeId);
+    const { change: previewed, body } = await this.#loadChange(changeId);
+    const change = await this.#withArticle(previewed);
     const { kind, articleId, sectionId, locale, title } = change;
     const dir = this.#workspace.changeDir(changeId);
 
@@ -474,6 +486,19 @@ export class Articles {
       url,
       ...(await this.#verify(id, change, body)),
     };
+  }
+
+  /** A translation that was previewed before its article existed belongs to the one that was created since. */
+  async #withArticle(change: Change): Promise<Change> {
+    if (!change.translationOf) return change;
+    const url = await this.#workspace.readResult(change.translationOf);
+    const id = Number(url?.match(/\/articles\/(\d+)$/)?.[1]);
+    if (!id) {
+      throw new Error(
+        `The article of this ${change.locale} translation is not saved yet. Save the changeId of the whole preview.`,
+      );
+    }
+    return { ...change, articleId: id };
   }
 
   /** Reads the draft back, because Zendesk cleans up the HTML it stores. */
@@ -564,6 +589,7 @@ export class Articles {
     /** What Zendesk has now: this translation, or the source of a new one. */
     original: { locale: string; draft: boolean } | undefined;
     source: (DraftContent & { locale: string; before: DraftContent | undefined }) | undefined;
+    translationOf?: string | undefined;
   }): Promise<Prepared> {
     const { kind, articleId, locale, before, after, source } = input;
     const oldBody = before?.body ?? '';
@@ -604,6 +630,7 @@ export class Articles {
       baseBodySha256: before ? sha256(oldBody) : null,
       title: after.title,
       bodySha256: sha256(after.body),
+      ...(input.translationOf && { translationOf: input.translationOf }),
     };
     const changeId = changeIdOf(change);
     const pictures = await this.#uploadedPictures([oldBody, after.body, source?.body ?? '']);
@@ -639,7 +666,7 @@ export class Articles {
     return { change, changeId, view, pictures, diff, before, after };
   }
 
-  async #describe(prepared: Prepared) {
+  async #describeOne(prepared: Prepared) {
     const { change, changeId, view, diff, before, after } = prepared;
     const oldBody = before?.body ?? '';
     const dir = this.#workspace.changeDir(changeId);
