@@ -115,6 +115,10 @@ export class Articles {
     this.#baseUrl = `https://${config.subdomain}.zendesk.com/`;
   }
 
+  sentComments() {
+    return this.#inbox.takeSent();
+  }
+
   waitForComments(signal?: AbortSignal) {
     return this.#inbox.take(COMMENT_TIMEOUT_MS, signal);
   }
@@ -410,18 +414,19 @@ export class Articles {
 
     if (kind === 'update_published') {
       await this.#currentTranslation(change);
+      const previewUrl = await this.#previews.link(changeId);
       return {
         saved: false,
         reason:
           'This translation is published. The Zendesk API can only overwrite the live page or take it offline, so nothing was sent. A person can save it as a draft in the Zendesk editor, which keeps the live page unchanged.',
-        previewUrl: await this.#previews.link(changeId),
+        previewUrl,
         pasteFile: path.join(dir, 'after.html'),
         title,
         articleUrl: `${this.#baseUrl}hc/${locale}/articles/${articleId}`,
         caution:
           '貼り付けると、変えていない画像やリンクの書き方も変わることがある。数か所の修正なら、編集画面で直接直すほうがよい',
         steps: [
-          'previewUrl の画面で「Zendesk 用にコピー」を押す',
+          `${previewUrl ?? path.join(dir, 'preview.html')} を開き、「Zendesk 用にコピー」を押す`,
           `「編集画面を開く」を押し、言語が ${locale} になっていることを確かめる`,
           '本文をすべて選んで、ふつうに貼り付ける（「書式なしで貼り付け」は使わない）。',
           `タイトルを「${title}」にする`,

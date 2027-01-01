@@ -82,6 +82,7 @@ it('offers no tool to publish, unpublish, archive or delete', async () => {
   expect(tools.map((t) => t.name).sort()).toEqual([
     'check_locales',
     'get_article',
+    'get_comments',
     'list_sections',
     'log_in',
     'preview_change',
@@ -90,7 +91,6 @@ it('offers no tool to publish, unpublish, archive or delete', async () => {
     'save_draft',
     'search_articles',
     'upload_image',
-    'wait_for_comments',
   ]);
 });
 
@@ -101,7 +101,7 @@ it('searches without returning bodies or markup', async () => {
   expect(zendesk.requests[0]?.query.get('locale')).toBe('ja');
 });
 
-describe('wait_for_comments', () => {
+describe('get_comments', () => {
   const PNG =
     'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
   const comment = (text: string, images: string[] = []) => ({
@@ -125,7 +125,7 @@ describe('wait_for_comments', () => {
 
   it('hands over text and pictures, and points the old page to the new preview', async () => {
     const first = await previewed('<p>a</p>');
-    const waiting = client.callTool({ name: 'wait_for_comments', arguments: {} });
+    const waiting = client.callTool({ name: 'get_comments', arguments: { wait: true } });
     const state = async () => (await fetch(`${first.previewUrl}/state`)).json();
     await expect.poll(state).toEqual({ listening: true, unread: false });
 
@@ -158,11 +158,17 @@ describe('wait_for_comments', () => {
     expect(await (await fetch(`${second.previewUrl}/state`)).json()).not.toHaveProperty('newer');
   });
 
+  it('does not hold up the chat when nobody commented', async () => {
+    await previewed('<p>a</p>');
+    const result = await ok('get_comments', {});
+    expect(result).toEqual({ comments: [], next: expect.stringContaining('End your reply') });
+  });
+
   it('keeps comments that nobody was waiting for, also when a call is cancelled', async () => {
     const { previewUrl } = await previewed('<p>a</p>');
     const cancel = new AbortController();
     const cancelled = client.callTool(
-      { name: 'wait_for_comments', arguments: {} },
+      { name: 'get_comments', arguments: { wait: true } },
       { signal: cancel.signal },
     );
     const state = async () => (await fetch(`${previewUrl}/state`)).json();
@@ -173,7 +179,7 @@ describe('wait_for_comments', () => {
 
     await send(previewUrl, [comment('あとで')]);
     expect(await state()).toMatchObject({ unread: true });
-    expect((await ok('wait_for_comments', {})).comments).toMatchObject([{ comment: 'あとで' }]);
+    expect((await ok('get_comments', {})).comments).toMatchObject([{ comment: 'あとで' }]);
   });
 
   it('takes none of the comments when one cannot be used', async () => {
@@ -187,6 +193,21 @@ describe('wait_for_comments', () => {
     expect((await send(previewUrl, [comment('  ')])).status).toBe(400);
     expect(await (await fetch(`${previewUrl}/state`)).json()).toMatchObject({ unread: false });
   });
+});
+
+it('tells the client to end its reply with the link of every kind of preview', async () => {
+  await ok('get_article', { article_id: 100 });
+  const body_path = await edit('ja', (html) => `${html}<p>a</p>`);
+  const previews = [
+    await ok('preview_change', preview(body_path)),
+    await ok('preview_languages', { article_id: 100, languages: [{ locale: 'ja', body_path }] }),
+    await ok('preview_new_article', { section_id: 20, locale: 'ja', title: '新しい', body_path }),
+  ];
+  for (const { previewUrl, next } of previews) {
+    expect(previewUrl).toMatch(/^http:/);
+    expect(next).toContain(previewUrl);
+    expect(next).toContain('last line');
+  }
 });
 
 describe('get_article', () => {
@@ -528,6 +549,7 @@ describe('save_draft', () => {
     expect(result.saved).toBe(false);
     expect(await readFile(result.pasteFile, 'utf8')).toContain('追記');
     expect(result.steps.join()).toContain('「公開」は押さない');
+    expect(result.steps[0]).toContain(result.previewUrl);
     expect(zendesk.writes).toEqual([]);
     expect(zendesk.article.ja).toEqual(before);
   });

@@ -84,6 +84,10 @@ export class CommentInbox {
     for (const wake of this.#waiting) wake();
   }
 
+  takeSent(): Comment[] {
+    return this.#unread.splice(0);
+  }
+
   /** Empty after the timeout. A cancelled call takes nothing, so the next one still gets the comments. */
   async take(timeoutMs: number, signal?: AbortSignal): Promise<Comment[]> {
     if (!this.#unread.length && !signal?.aborted) {
@@ -99,6 +103,6 @@ export class CommentInbox {
         this.#waiting.add(wake);
       });
     }
-    return signal?.aborted ? [] : this.#unread.splice(0);
+    return signal?.aborted ? [] : this.takeSent();
   }
 }

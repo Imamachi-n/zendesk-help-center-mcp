@@ -237,7 +237,7 @@ const comments=(()=>{
       newer.href='/'+state.newer;newer.hidden=false;
       return refresh();
     }
-    status.textContent=state.unread?'送りました。Claude がまだ読んでいないので、チャットで「コメントを見て」と伝えてください。':'Claude に届きました。直したプレビューができると、ここに出ます。';
+    status.textContent=state.unread?'送りました。チャットで「コメントを見て」と伝えると、Claude が直します。':'Claude に届きました。直したプレビューができると、ここに出ます。';
     clearTimeout(timer);
     timer=setTimeout(async()=>{
       try{show(await(await fetch(location.pathname+'/state')).json())}
