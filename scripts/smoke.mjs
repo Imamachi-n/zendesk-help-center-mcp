@@ -41,7 +41,7 @@ try {
   assert.ok(found.count > 0, 'searching for the exact title found nothing');
 
   const { locales } = await call('check_locales', { article_id: articleId });
-  assert.ok(locales.find((l) => l.locale === locale)?.translated);
+  assert.equal(locales.find((l) => l.locale === locale)?.status, 'published');
 
   const edited = path.join(path.dirname(file), 'new.html');
   await writeFile(edited, `${await readFile(file, 'utf8')}<p>smoke test</p>`);

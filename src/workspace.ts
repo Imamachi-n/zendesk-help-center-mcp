@@ -39,12 +39,23 @@ export class Workspace {
 
   async snapshotMeta(articleId: number, locale: string) {
     const file = path.join(this.localeDir(articleId, locale), 'meta.json');
-    try {
-      return JSON.parse(await readFile(file, 'utf8')) as { title: string; bodySha256: string };
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
-      throw error;
-    }
+    const text = await readIfExists(file);
+    return text === undefined
+      ? undefined
+      : (JSON.parse(text) as { title: string; bodySha256: string });
+  }
+
+  async readChange(changeId: string) {
+    const dir = this.changeDir(changeId);
+    const [change, body] = await Promise.all([
+      readIfExists(path.join(dir, 'change.json')),
+      readIfExists(path.join(dir, 'after.html')),
+    ]);
+    return change === undefined || body === undefined ? undefined : { change, body };
+  }
+
+  async readResult(changeId: string) {
+    return (await readIfExists(path.join(this.changeDir(changeId), 'result.txt')))?.trim();
   }
 
   /** Confined to the workspace so that article text can never talk a model into publishing another local file. */
@@ -62,5 +73,14 @@ export class Workspace {
       throw new Error(`${resolved} is outside the workspace ${root}`);
     }
     return readFile(real, 'utf8');
+  }
+}
+
+async function readIfExists(file: string): Promise<string | undefined> {
+  try {
+    return await readFile(file, 'utf8');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+    throw error;
   }
 }

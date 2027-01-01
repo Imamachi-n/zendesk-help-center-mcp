@@ -5,7 +5,7 @@ import path from 'node:path';
 import { Client } from '@modelcontextprotocol/client';
 import { InMemoryTransport } from '@modelcontextprotocol/server';
 import { parse } from 'node-html-parser';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Articles } from '../src/articles.js';
 import { createServer } from '../src/server.js';
 import { ZendeskClient } from '../src/zendesk.js';
@@ -14,15 +14,17 @@ import { FakeZendesk } from './fake-zendesk.js';
 let zendesk: FakeZendesk;
 let workspace: string;
 let client: Client;
+let token: string | undefined;
 
 beforeEach(async () => {
   zendesk = new FakeZendesk();
+  token = undefined;
   const base = await realpath(await mkdtemp(path.join(tmpdir(), 'zhc-')));
   workspace = path.join(base, 'workspace');
   await mkdir(workspace);
   const articles = new Articles(
-    { subdomain: 'example', workspace },
-    new ZendeskClient('example', zendesk.fetch),
+    { subdomain: 'example', workspace, clientId: 'client' },
+    new ZendeskClient('example', { fetch: zendesk.fetch, accessToken: async () => token }),
   );
   const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
   client = new Client({ name: 'test', version: '0' });
@@ -60,12 +62,22 @@ const preview = (body_path: string, extra: Record<string, unknown> = {}) => ({
   ...extra,
 });
 
-it('offers only tools that cannot write to Zendesk', async () => {
+// Holds for every test in this file, whatever it does.
+afterEach(() => {
+  for (const { body } of zendesk.writes) {
+    expect((body.article ?? body.translation).draft).toBe(true);
+  }
+});
+
+it('offers no tool to publish, unpublish, archive or delete', async () => {
   const { tools } = await client.listTools();
   expect(tools.map((t) => t.name).sort()).toEqual([
     'check_locales',
     'get_article',
+    'list_sections',
     'preview_change',
+    'preview_new_article',
+    'save_draft',
     'search_articles',
   ]);
 });
@@ -74,7 +86,7 @@ it('searches without returning bodies or markup', async () => {
   const result = await ok('search_articles', { query: '招待', locale: 'JA' });
   expect(result.results[0]).toMatchObject({ id: 100, snippet: 'メンバーを招待' });
   expect(JSON.stringify(result)).not.toContain('BODY SHOULD NOT');
-  expect(zendesk.requests[0]?.url.searchParams.get('locale')).toBe('ja');
+  expect(zendesk.requests[0]?.query.get('locale')).toBe('ja');
 });
 
 describe('get_article', () => {
@@ -85,9 +97,9 @@ describe('get_article', () => {
     expect(await readFile(result.translations[0].file, 'utf8')).toBe(zendesk.article.ja?.body);
   });
 
-  it('reports requested locales that are not public', async () => {
+  it('reports requested locales that do not exist', async () => {
     const result = await ok('get_article', { article_id: 100, locales: ['ja', 'th'] });
-    expect(result.notPublic).toEqual(['th']);
+    expect(result.notFound).toEqual(['th']);
   });
 
   it('leaves edited files alone when fetched again', async () => {
@@ -108,11 +120,11 @@ it('check_locales walks every parent section and the category', async () => {
   zendesk.containers['categories/1'] = ['ja'];
   const { locales } = await ok('check_locales', { article_id: 100 });
   expect(locales).toMatchObject([
-    { locale: 'ja', translated: true, reachable: true },
-    { locale: 'en-us', translated: true, reachable: false, missingContainers: ['category 1'] },
+    { locale: 'ja', status: 'published', reachable: true },
+    { locale: 'en-us', status: 'published', reachable: false, missingContainers: ['category 1'] },
     {
       locale: 'th',
-      translated: true,
+      status: 'published',
       reachable: false,
       missingContainers: ['section 20', 'category 1'],
     },
@@ -135,7 +147,8 @@ describe('preview_change', () => {
     const file = await edit('ja', (html) => html.replace('追加」を', '招待」を'));
     const result = await ok('preview_change', preview(file));
     expect(result).toMatchObject({
-      kind: 'update_translation',
+      kind: 'update_published',
+      canSaveAsDraft: false,
       warnings: [],
       diff: ['- 「追加」を押します。', '+ 「招待」を押します。'],
     });
@@ -232,7 +245,7 @@ describe('preview_change', () => {
 
 it.each([
   [401, {}, 'draft or restricted'],
-  [404, {}, 'not public'],
+  [404, {}, 'not visible to you'],
   [429, { 'retry-after': '7' }, 'retry after 7 seconds'],
 ])('explains HTTP %i', async (status, headers, message) => {
   zendesk.override = () => new Response('{}', { status, headers });
@@ -242,4 +255,153 @@ it.each([
 it('reports an unexpected response instead of guessing', async () => {
   zendesk.override = () => new Response('<html>challenge</html>');
   expect(await fails('search_articles', { query: 'x' })).toContain('Unexpected response');
+});
+
+describe('save_draft', () => {
+  const save = (changeId: string) => ok('save_draft', { change_id: changeId });
+  const newFile = async (html: string, name = 'article.html') => {
+    await writeFile(path.join(workspace, name), html);
+    return name;
+  };
+  const previewNew = async (html = '<h2>はじめに</h2><p><a href="/hc/ja">一覧</a></p>') =>
+    ok('preview_new_article', {
+      section_id: 20,
+      locale: 'ja',
+      title: '新しい記事',
+      body_path: await newFile(html),
+    });
+  beforeEach(() => {
+    token = 'token';
+  });
+
+  it('creates an article as a draft that no reader can see or is told about', async () => {
+    const { changeId, kind } = await previewNew();
+    expect(kind).toBe('create_article');
+    const result = await save(changeId);
+    expect(result).toMatchObject({ saved: true, status: 'draft', articleId: 201 });
+    expect(result.changedByZendesk).toBeUndefined();
+    expect(zendesk.writes).toMatchObject([
+      {
+        method: 'POST',
+        path: 'ja/sections/20/articles',
+        body: {
+          article: {
+            title: '新しい記事',
+            user_segment_id: null,
+            permission_group_id: 7,
+            draft: true,
+          },
+          notify_subscribers: false,
+        },
+      },
+    ]);
+    token = undefined;
+    expect(await fails('get_article', { article_id: 201 })).toContain('no translation you can see');
+  });
+
+  it('does not create the same article twice', async () => {
+    const { changeId } = await previewNew();
+    const { url } = await save(changeId);
+    expect(await fails('save_draft', { change_id: changeId })).toContain(url);
+    expect(zendesk.writes).toHaveLength(1);
+  });
+
+  it('adds a translation to a published article as a draft', async () => {
+    const file = await newFile('<p>เพิ่ม</p>');
+    const { changeId } = await ok('preview_change', preview(file, { locale: 'th', title: 'เชิญ' }));
+    await save(changeId);
+    expect(zendesk.article.th).toMatchObject({ title: 'เชิญ', draft: true });
+    expect(zendesk.article.ja?.draft).toBeUndefined();
+  });
+
+  it('updates a draft, and lets it be edited again afterwards', async () => {
+    zendesk.article.ja!.draft = true;
+    await ok('get_article', { article_id: 100 });
+    for (const word of ['一回目', '二回目']) {
+      const file = await edit('ja', (html) => html.replace(/「.*?」/, `「${word}」`));
+      const change = await ok('preview_change', preview(file));
+      expect(change).toMatchObject({ kind: 'update_draft', canSaveAsDraft: true });
+      await save(change.changeId);
+      expect(zendesk.article.ja).toMatchObject({ draft: true });
+      expect(zendesk.article.ja?.body).toContain(word);
+    }
+  });
+
+  it('sends nothing for a published translation and hands over to a person', async () => {
+    await ok('get_article', { article_id: 100 });
+    const before = structuredClone(zendesk.article.ja);
+    const file = await edit('ja', (html) => `${html}<p>追記</p>`);
+    const { changeId } = await ok('preview_change', preview(file));
+    const result = await save(changeId);
+    expect(result.saved).toBe(false);
+    expect(await readFile(result.pasteFile, 'utf8')).toContain('追記');
+    expect(result.steps.join()).toContain('「公開」は押さない');
+    expect(zendesk.writes).toEqual([]);
+    expect(zendesk.article.ja).toEqual(before);
+  });
+
+  it('sends nothing when a draft was published after the preview', async () => {
+    zendesk.article.ja!.draft = true;
+    await ok('get_article', { article_id: 100 });
+    const { changeId } = await ok(
+      'preview_change',
+      preview(await edit('ja', (html) => `${html}<p>追記</p>`)),
+    );
+    zendesk.article.ja!.draft = false;
+    expect(await fails('save_draft', { change_id: changeId })).toContain('after the preview');
+    expect(zendesk.writes).toEqual([]);
+  });
+
+  it('checks again right before writing, in case it is published at the last moment', async () => {
+    zendesk.article.ja!.draft = true;
+    await ok('get_article', { article_id: 100 });
+    const { changeId } = await ok(
+      'preview_change',
+      preview(await edit('ja', (html) => `${html}<p>追記</p>`)),
+    );
+    zendesk.override = ({ path: p }) => {
+      if (p === 'articles/100/translations/ja') zendesk.article.ja!.draft = false;
+      return undefined;
+    };
+    expect(await fails('save_draft', { change_id: changeId })).toContain('is published');
+    expect(zendesk.writes).toEqual([]);
+  });
+
+  it('raises the alarm if Zendesk publishes a draft anyway', async () => {
+    zendesk.ignoresDraft = true;
+    const { changeId } = await previewNew();
+    expect(await fails('save_draft', { change_id: changeId })).toContain('PUBLISHED');
+    expect(zendesk.writes.map((w) => w.method)).toEqual(['POST', 'PUT']);
+  });
+
+  it('refuses files that were edited after the preview', async () => {
+    const { changeId, previewFile } = await previewNew();
+    await writeFile(path.join(path.dirname(previewFile), 'after.html'), '<p>別の内容</p>');
+    expect(await fails('save_draft', { change_id: changeId })).toContain('do not match');
+    expect(zendesk.writes).toEqual([]);
+  });
+
+  it('reports text that Zendesk dropped', async () => {
+    zendesk.override = ({ method, body }) => {
+      if (method === 'POST') body.article.body = '<h2>はじめに</h2>';
+      return undefined;
+    };
+    const { changeId } = await previewNew('<h2>はじめに</h2><p>消える文</p>');
+    const { changedByZendesk } = await save(changeId);
+    expect(changedByZendesk.lost.join()).toContain('消える文');
+  });
+
+  it('asks for a login instead of writing anonymously', async () => {
+    const { changeId } = await previewNew();
+    token = undefined;
+    expect(await fails('save_draft', { change_id: changeId })).toContain('needs a Zendesk login');
+    expect(zendesk.writes).toEqual([]);
+  });
+});
+
+it('list_sections shows where each section sits', async () => {
+  expect((await ok('list_sections', {})).sections).toEqual([
+    { id: 20, path: '使い方 > 節10 > 節20' },
+    { id: 10, path: '使い方 > 節10' },
+  ]);
 });

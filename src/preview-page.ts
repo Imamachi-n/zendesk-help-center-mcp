@@ -10,10 +10,19 @@ import {
 import { isPublicImage } from './html.js';
 import { ARTICLE_CSS, PAGE_CSS, PAGE_SCRIPT } from './preview-assets.js';
 
+export type ChangeKind = 'create_article' | 'add_translation' | 'update_draft' | 'update_published';
+
+const KIND_LABELS: Record<ChangeKind, string> = {
+  create_article: '新しい記事',
+  add_translation: '翻訳を追加',
+  update_draft: '下書きを更新',
+  update_published: '公開中の記事を更新',
+};
+
 export interface PreviewPage {
   changeId: string;
-  kind: 'update_translation' | 'add_translation';
-  articleId: number;
+  kind: ChangeKind;
+  articleId: number | null;
   locale: string;
   title: string;
   baseUrl: string;
@@ -38,7 +47,7 @@ export function renderPreviewPage(page: PreviewPage): string {
   const total = count('add', 'del', 'mod');
   const plus = count('add', 'mod');
   const minus = count('del', 'mod');
-  const isNew = page.kind === 'add_translation';
+  const isNew = page.kind === 'create_article' || page.kind === 'add_translation';
   const warnings = page.warnings.map((w) => `<li>${esc(w)}</li>`).join('');
   const hasFolds = foldUnchanged(page.rows).some((group) => group.folded);
 
@@ -47,14 +56,14 @@ export function renderPreviewPage(page: PreviewPage): string {
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(page.title)} の変更</title><style>${PAGE_CSS}</style></head>
 <body>
 <header class="top"><h1>${esc(page.title)}</h1><div class="facts">
-<span class="tag">${isNew ? '翻訳を追加' : '翻訳を更新'}</span><span>記事 ${page.articleId}</span><span>${esc(page.locale)}</span><span>${total} か所の変更</span>
+<span class="tag">${KIND_LABELS[page.kind]}</span>${page.articleId === null ? '' : `<span>記事 ${page.articleId}</span>`}<span>${esc(page.locale)}</span><span>${total} か所の変更</span>
 <span>追加 ${plus} ・ 削除 ${minus}</span>
 <button class="chip" id="change-id" title="変更 ID をコピー">${esc(page.changeId)}</button><button class="chip" id="theme"></button></div>
 ${warnings ? `<div class="warns" role="note"><b>反映する前に確認</b><ul>${warnings}</ul></div>` : ''}</header>
 <div class="wrap"><nav class="side" aria-label="目次と変更">
 <div class="nav"><b>目次と変更</b><span id="position">${total} か所</span><button id="previous" aria-label="前の変更" title="前の変更（p）">↑</button><button id="next" aria-label="次の変更" title="次の変更（n）">↓</button></div>
 <ol>${renderOutline(page.rows)}</ol></nav>
-<main><div class="cols">${isNew ? '' : '<span>変更前（公開中）</span>'}<span>変更後</span>${hasFolds ? '<button class="chip" id="unfold">すべての段落を表示</button>' : ''}</div>
+<main><div class="cols">${isNew ? '' : `<span>変更前（${page.kind === 'update_draft' ? '下書き' : '公開中'}）</span>`}<span>変更後</span>${hasFolds ? '<button class="chip" id="unfold">すべての段落を表示</button>' : ''}</div>
 ${renderFrame(page, isNew)}</main></div>
 <script>${PAGE_SCRIPT}</script></body></html>
 `;

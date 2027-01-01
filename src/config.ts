@@ -3,6 +3,7 @@ import path from 'node:path';
 export interface Config {
   subdomain: string;
   workspace: string;
+  clientId: string | undefined;
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv, cwd: string): Config {
@@ -13,6 +14,9 @@ export function loadConfig(env: NodeJS.ProcessEnv, cwd: string): Config {
       'Set ZENDESK_SUBDOMAIN to the "example" part of https://example.zendesk.com (letters, digits, hyphens).',
     );
   }
-  const workspace = path.resolve(cwd, env.ZENDESK_HC_WORKSPACE?.trim() || '.zendesk-help-center');
-  return { subdomain: subdomain.toLowerCase(), workspace };
+  return {
+    subdomain: subdomain.toLowerCase(),
+    workspace: path.resolve(cwd, env.ZENDESK_HC_WORKSPACE?.trim() || '.zendesk-help-center'),
+    clientId: env.ZENDESK_OAUTH_CLIENT_ID?.trim() || undefined,
+  };
 }

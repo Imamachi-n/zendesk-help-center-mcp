@@ -5,6 +5,7 @@ it('uses a folder under the working directory by default', () => {
   expect(loadConfig({ ZENDESK_SUBDOMAIN: 'Example' }, '/work')).toEqual({
     subdomain: 'example',
     workspace: '/work/.zendesk-help-center',
+    clientId: undefined,
   });
 });
 

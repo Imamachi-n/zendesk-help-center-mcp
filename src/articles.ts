@@ -1,10 +1,11 @@
 import path from 'node:path';
+import * as z from 'zod/v4';
 import type { Config } from './config.js';
 import { alignBlocks, diffLines, toBlocks } from './diff.js';
 import { findWarnings, headings, images, links, removedFrom } from './html.js';
-import { renderPreviewPage } from './preview-page.js';
+import { renderPreviewPage, type ChangeKind } from './preview-page.js';
 import { sha256, Workspace } from './workspace.js';
-import { ZendeskClient, type Translation } from './zendesk.js';
+import type { DraftContent, Section, Translation, ZendeskClient } from './zendesk.js';
 
 const MAX_DIFF_LINES = 200;
 const MAX_SECTION_DEPTH = 10;
@@ -17,15 +18,44 @@ interface Container {
 const missingIn = (containers: Container[], locale: string) =>
   containers.filter((c) => !c.locales.includes(locale)).map((c) => c.name);
 
+const Change = z.object({
+  version: z.literal(2),
+  subdomain: z.string(),
+  kind: z.enum(['create_article', 'add_translation', 'update_draft', 'update_published']),
+  sectionId: z.number().nullable(),
+  articleId: z.number().nullable(),
+  locale: z.string(),
+  baseTitle: z.string().nullable(),
+  baseBodySha256: z.string().nullable(),
+  title: z.string(),
+  bodySha256: z.string(),
+});
+type Change = z.infer<typeof Change>;
+
+// Derived from the content, so an approval cannot carry over to text edited after the preview.
+const changeIdOf = (change: Change) => `chg_${sha256(JSON.stringify(change)).slice(0, 24)}`;
+
+/** What a reader gets, ignoring ids and attributes that Zendesk adds when it stores an article. */
+const visibleContent = (title: string, html: string, baseUrl: string) => {
+  const absolute = (url: string) => (URL.canParse(url, baseUrl) ? new URL(url, baseUrl).href : url);
+  return toBlocks(title, html).map((b) =>
+    [b.kind, b.text.replace(/\s+/g, ' '), ...b.links.map(absolute), b.src && absolute(b.src)].join(
+      ' ',
+    ),
+  );
+};
+
 export class Articles {
   readonly #config: Config;
   readonly #zendesk: ZendeskClient;
   readonly #workspace: Workspace;
+  readonly #baseUrl: string;
 
-  constructor(config: Config, zendesk = new ZendeskClient(config.subdomain)) {
+  constructor(config: Config, zendesk: ZendeskClient) {
     this.#config = config;
     this.#zendesk = zendesk;
     this.#workspace = new Workspace(config.workspace);
+    this.#baseUrl = `https://${config.subdomain}.zendesk.com/`;
   }
 
   async search(query: string, locale: string | undefined, limit: number) {
@@ -52,6 +82,7 @@ export class Articles {
         });
         return {
           locale: t.locale,
+          status: t.draft ? 'draft' : 'published',
           title: t.title,
           updatedAt: t.updated_at,
           outdated: t.outdated,
@@ -70,7 +101,7 @@ export class Articles {
       visibleToEveryone: article.user_segment_id === null,
       labels: article.label_names,
       translations: saved,
-      notPublic: locales?.filter((l) => !translations.some((t) => t.locale === l)) ?? [],
+      notFound: locales?.filter((l) => !translations.some((t) => t.locale === l)) ?? [],
     };
   }
 
@@ -87,58 +118,245 @@ export class Articles {
         const missingContainers = missingIn(containers, locale);
         return {
           locale,
-          translated: translation !== undefined,
+          status: translation ? (translation.draft ? 'draft' : 'published') : 'none',
           outdated: translation?.outdated ?? false,
           updatedAt: translation?.updated_at ?? null,
           missingContainers,
-          reachable: translation !== undefined && missingContainers.length === 0,
+          reachable: translation?.draft === false && missingContainers.length === 0,
         };
       }),
     };
   }
 
-  async preview(input: {
+  /** Every section with the names above it, to choose where a new article goes. */
+  async listSections(locale: string | undefined) {
+    const language = locale ?? (await this.#zendesk.locales()).default_locale;
+    const [sections, categories] = await Promise.all([
+      this.#zendesk.sections(language),
+      this.#zendesk.categories(language),
+    ]);
+    const byId = new Map(sections.map((s) => [s.id, s]));
+    const pathOf = (section: Section, depth = 0): string => {
+      const parent = section.parent_section_id ? byId.get(section.parent_section_id) : undefined;
+      const above =
+        parent && depth < MAX_SECTION_DEPTH
+          ? pathOf(parent, depth + 1)
+          : (categories.find((c) => c.id === section.category_id)?.name.trim() ?? '?');
+      return `${above} > ${section.name.trim()}`;
+    };
+    return {
+      locale: language,
+      sections: sections.map((s) => ({ id: s.id, path: pathOf(s) })),
+    };
+  }
+
+  async previewChange(input: {
     articleId: number;
     locale: string;
     bodyPath: string;
     title?: string | undefined;
   }) {
     const { articleId, locale } = input;
-    const newBody = await this.#workspace.readInside(input.bodyPath);
-    if (!newBody.trim()) throw new Error(`${input.bodyPath} is empty`);
-
-    const [{ article, translations }, enabled] = await Promise.all([
+    const body = await this.#readBody(input.bodyPath);
+    const [{ article, translations }] = await Promise.all([
       this.#load(articleId),
-      this.#zendesk.locales(),
+      this.#assertEnabled(locale),
     ]);
-    if (!enabled.locales.includes(locale)) {
-      throw new Error(`${locale} is not enabled. Enabled locales: ${enabled.locales.join(', ')}`);
-    }
     const current = translations.find((t) => t.locale === locale);
     if (current) await this.#assertFresh(articleId, current);
 
     const title = input.title?.trim() || current?.title;
-    if (!title) {
-      throw new Error(`title is required because ${locale} has no public translation yet`);
+    if (!title) throw new Error(`title is required because there is no ${locale} translation yet`);
+    if (current && (current.body ?? '') === body && current.title === title) {
+      throw new Error('Nothing changed: the title and body match what Zendesk has');
     }
-    const oldBody = current?.body ?? '';
-    if (current && oldBody === newBody && current.title === title) {
-      throw new Error('Nothing changed: the title and body match the published article');
+    return this.#storePreview({
+      kind: current ? (current.draft ? 'update_draft' : 'update_published') : 'add_translation',
+      sectionId: article.section_id,
+      articleId,
+      locale,
+      before: current && { title: current.title, body: current.body ?? '' },
+      after: { title, body },
+    });
+  }
+
+  async previewNewArticle(input: {
+    sectionId: number;
+    locale: string;
+    title: string;
+    bodyPath: string;
+  }) {
+    const body = await this.#readBody(input.bodyPath);
+    await this.#assertEnabled(input.locale);
+    return this.#storePreview({
+      kind: 'create_article',
+      sectionId: input.sectionId,
+      articleId: null,
+      locale: input.locale,
+      before: undefined,
+      after: { title: input.title, body },
+    });
+  }
+
+  /** Saves exactly what was previewed under this id, and never anything a reader can see. */
+  async saveDraft(changeId: string) {
+    const { change, body } = await this.#loadChange(changeId);
+    const { kind, articleId, sectionId, locale, title } = change;
+    const dir = this.#workspace.changeDir(changeId);
+
+    if (kind === 'update_published') {
+      await this.#currentTranslation(change);
+      return {
+        saved: false,
+        reason:
+          'This translation is published. The Zendesk API can only overwrite the live page or take it offline, so nothing was sent. A person can save it as a draft in the Zendesk editor, which keeps the live page unchanged.',
+        pasteFile: path.join(dir, 'after.html'),
+        title,
+        articleUrl: `${this.#baseUrl}hc/${locale}/articles/${articleId}`,
+        steps: [
+          '記事のページを開き、「記事を編集」を押す',
+          `言語が ${locale} になっていることを確かめる`,
+          'ソースコード表示に切り替え、中身をすべて選んで pasteFile の中身に置き換える',
+          `タイトルを「${title}」にする`,
+          '「保存」を押す。「公開」は押さない',
+        ],
+      };
     }
 
+    const previous = await this.#workspace.readResult(changeId);
+    if (previous) throw new Error(`This change was already saved: ${previous}`);
+
+    let id: number;
+    if (kind === 'create_article') {
+      if (sectionId === null) throw new Error('The change has no section');
+      const permissionGroupId = await this.#usualPermissionGroup(sectionId, locale);
+      const article = await this.#zendesk.createDraftArticle(sectionId, locale, {
+        title,
+        body,
+        permissionGroupId,
+      });
+      id = article.id;
+    } else {
+      if (articleId === null) throw new Error('The change has no article');
+      await this.#currentTranslation(change);
+      if (kind === 'add_translation') {
+        await this.#zendesk.createDraftTranslation(articleId, locale, { title, body });
+      } else {
+        await this.#zendesk.updateDraftTranslation(articleId, locale, { title, body });
+      }
+      id = articleId;
+    }
+    const url = `${this.#baseUrl}hc/${locale}/articles/${id}`;
+    await this.#workspace.write(dir, { 'result.txt': `${url}\n` });
+    return {
+      saved: true,
+      status: 'draft',
+      articleId: id,
+      locale,
+      url,
+      ...(await this.#verify(id, change, body)),
+    };
+  }
+
+  /** Reads the draft back, because Zendesk cleans up the HTML it stores. */
+  async #verify(articleId: number, change: Change, body: string) {
+    const stored = (await this.#zendesk.translations('articles', articleId)).find(
+      (t) => t.locale === change.locale,
+    );
+    if (!stored)
+      return { warning: 'Saved, but the draft could not be read back. Check it in Zendesk.' };
+    await this.#workspace.saveSnapshot(articleId, stored.locale, {
+      title: stored.title,
+      body: stored.body ?? '',
+      updatedAt: stored.updated_at,
+    });
+    const sent = visibleContent(change.title, body, this.#baseUrl);
+    const kept = visibleContent(stored.title, stored.body ?? '', this.#baseUrl);
+    const lost = removedFrom(sent, kept);
+    const added = removedFrom(kept, sent);
+    return lost.length || added.length ? { changedByZendesk: { lost, added } } : {};
+  }
+
+  async #loadChange(changeId: string) {
+    const files = await this.#workspace.readChange(changeId);
+    if (!files) throw new Error(`No preview with id ${changeId}. Run a preview tool first.`);
+    const change = Change.safeParse(JSON.parse(files.change));
+    if (
+      !change.success ||
+      changeIdOf(change.data) !== changeId ||
+      change.data.bodySha256 !== sha256(files.body) ||
+      change.data.subdomain !== this.#config.subdomain
+    ) {
+      throw new Error(
+        `The files of ${changeId} do not match what was previewed. Preview it again.`,
+      );
+    }
+    return { change: change.data, body: files.body };
+  }
+
+  /** The translation a change applies to, making sure it is still in the state that was previewed. */
+  async #currentTranslation(change: Change): Promise<void> {
+    const { articleId, locale, kind } = change;
+    if (articleId === null) return;
+    const current = (await this.#zendesk.translations('articles', articleId)).find(
+      (t) => t.locale === locale,
+    );
+    const now = current ? (current.draft ? 'update_draft' : 'update_published') : 'add_translation';
+    const same =
+      (current?.title ?? null) === change.baseTitle &&
+      (current ? sha256(current.body ?? '') : null) === change.baseBodySha256;
+    if (now !== kind || !same) {
+      throw new Error(
+        `The ${locale} translation of ${articleId} changed after the preview. Run get_article and preview again.`,
+      );
+    }
+  }
+
+  /** New articles get the editors their neighbours have. Zendesk would otherwise limit them to admins. */
+  async #usualPermissionGroup(sectionId: number, locale: string): Promise<number | undefined> {
+    const counts = new Map<number, number>();
+    for (const { permission_group_id: id } of await this.#zendesk.articlesIn(sectionId, locale)) {
+      if (id) counts.set(id, (counts.get(id) ?? 0) + 1);
+    }
+    return [...counts].sort(([, a], [, b]) => b - a)[0]?.[0];
+  }
+
+  async #readBody(bodyPath: string): Promise<string> {
+    const body = await this.#workspace.readInside(bodyPath);
+    if (!body.trim()) throw new Error(`${bodyPath} is empty`);
+    return body;
+  }
+
+  async #assertEnabled(locale: string) {
+    const { locales } = await this.#zendesk.locales();
+    if (!locales.includes(locale)) {
+      throw new Error(`${locale} is not enabled. Enabled locales: ${locales.join(', ')}`);
+    }
+  }
+
+  async #storePreview(input: {
+    kind: ChangeKind;
+    sectionId: number | null;
+    articleId: number | null;
+    locale: string;
+    before: DraftContent | undefined;
+    after: DraftContent;
+  }) {
+    const { kind, articleId, locale, before, after } = input;
+    const oldBody = before?.body ?? '';
     const rows = alignBlocks(
-      current ? toBlocks(current.title, oldBody) : [],
-      toBlocks(title, newBody),
+      before ? toBlocks(before.title, oldBody) : [],
+      toBlocks(after.title, after.body),
     );
     const diff = diffLines(rows);
-    const warnings = findWarnings(oldBody, newBody);
-    if (current && !diff.length && oldBody !== newBody) {
+    const warnings = findWarnings(oldBody, after.body);
+    if (before && !diff.length) {
       warnings.push(
         '差分に出ない HTML（囲みのタグや空白）だけが変わっている。before.html と after.html を見比べる',
       );
     }
-    if (!current) {
-      const missing = missingIn(await this.#containers(article.section_id), locale);
+    if (!before) {
+      const missing = missingIn(await this.#containers(input.sectionId), locale);
       if (missing.length) {
         warnings.push(
           `次の翻訳がないので、公開しても読者は ${locale} の記事にたどり着けない: ${missing.join(', ')}`,
@@ -146,44 +364,45 @@ export class Articles {
       }
     }
 
-    const change = {
-      version: 1,
+    const change: Change = {
+      version: 2,
       subdomain: this.#config.subdomain,
-      kind: current ? ('update_translation' as const) : ('add_translation' as const),
+      kind,
+      sectionId: input.sectionId,
       articleId,
       locale,
-      baseTitle: current?.title ?? null,
-      baseBodySha256: current ? sha256(oldBody) : null,
-      title,
-      bodySha256: sha256(newBody),
+      baseTitle: before?.title ?? null,
+      baseBodySha256: before ? sha256(oldBody) : null,
+      title: after.title,
+      bodySha256: sha256(after.body),
     };
-    // Derived from the content, so an approval cannot carry over to text edited after the preview.
-    const changeId = `chg_${sha256(JSON.stringify(change)).slice(0, 24)}`;
+    const changeId = changeIdOf(change);
     const dir = this.#workspace.changeDir(changeId);
     await this.#workspace.write(dir, {
       'change.json': `${JSON.stringify(change, null, 2)}\n`,
       'before.html': oldBody,
-      'after.html': newBody,
+      'after.html': after.body,
       'diff.txt': `${diff.join('\n')}\n`,
       'preview.html': renderPreviewPage({
         changeId,
-        kind: change.kind,
+        kind,
         articleId,
         locale,
-        title,
-        baseUrl: `https://${this.#config.subdomain}.zendesk.com/`,
+        title: after.title,
+        baseUrl: this.#baseUrl,
         rows,
         warnings,
       }),
     });
     return {
       changeId,
-      kind: change.kind,
-      title: { before: change.baseTitle, after: title },
+      kind,
+      canSaveAsDraft: kind !== 'update_published',
+      title: { before: change.baseTitle, after: after.title },
       warnings,
-      linksAdded: removedFrom(links(newBody), links(oldBody)),
-      linksRemoved: removedFrom(links(oldBody), links(newBody)),
-      imagesAdded: removedFrom(images(newBody), images(oldBody)),
+      linksAdded: removedFrom(links(after.body), links(oldBody)),
+      linksRemoved: removedFrom(links(oldBody), links(after.body)),
+      imagesAdded: removedFrom(images(after.body), images(oldBody)),
       diff: diff.slice(0, MAX_DIFF_LINES),
       diffTruncated: diff.length > MAX_DIFF_LINES,
       diffFile: path.join(dir, 'diff.txt'),
@@ -194,16 +413,16 @@ export class Articles {
   async #load(articleId: number) {
     const translations = await this.#zendesk.translations('articles', articleId);
     const [first] = translations;
-    if (!first) throw new Error(`Article ${articleId} has no public translation`);
+    if (!first) throw new Error(`Article ${articleId} has no translation you can see`);
     return { article: await this.#zendesk.article(articleId, first.locale), translations };
   }
 
   async #assertFresh(articleId: number, current: Translation) {
     const meta = await this.#workspace.snapshotMeta(articleId, current.locale);
     const redo = `Run get_article for ${articleId} (${current.locale}) and redo the edit on the new current.html.`;
-    if (!meta) throw new Error(`No local copy of the published article to compare with. ${redo}`);
+    if (!meta) throw new Error(`No local copy of the current article to compare with. ${redo}`);
     if (meta.bodySha256 !== sha256(current.body ?? '') || meta.title !== current.title) {
-      throw new Error(`The published article changed after it was fetched. ${redo}`);
+      throw new Error(`The article changed after it was fetched. ${redo}`);
     }
   }
 
