@@ -108,7 +108,9 @@ details:first-child>summary{padding-top:8px}summary span{display:flex;align-item
 :root[data-column=left]:not(:has(.half:active)) .half+.half,:root[data-column=right]:not(:has(.half:active)) .half:first-child:not(:last-child){-webkit-user-select:none;user-select:none}
 details[open] .closed,details:not([open]) .opened{display:none}
 ::highlight(comment){background-color:var(--comment)}.noted{outline:5px solid var(--comment)}
-.hit{position:relative}.hit::after{content:"";position:absolute;inset:0;border:2px solid var(--ink);pointer-events:none}
+/* The chosen change. Only a line: a background already means that a whole paragraph was added or deleted.
+   In front, or the next row of a table would cover the lower edge. */
+.hit{position:relative}.hit::after{content:"";position:absolute;z-index:1;inset:0;border:1px solid var(--ink);pointer-events:none}
 @media(max-width:640px){.row{grid-template-columns:1fr}.half{padding-inline:24px 5px}.half+.half{border-left:0}.old::before,.now::before,.check::before{left:2px}.void,.same .half:first-child:not(:last-child){display:none}}
 /* Articles set text colors for a white page, which would vanish on a dark one. */
 :root[data-theme=dark] .half :is([style],[color],[bgcolor]){color:inherit!important;background-color:transparent!important}
@@ -360,6 +362,7 @@ const setup=el=>{
   const watchSelection=d=>{
     let picture;
     const press=()=>{
+      if(d.querySelector(':active')&&!d.querySelector('.hit:active'))mark(null);
       const half=d.querySelector('.half:active');
       if(!half)return;
       d.documentElement.dataset.column=half.nextElementSibling?'left':half.previousElementSibling?'right':'';
@@ -465,6 +468,8 @@ const cards=$('.paste');
 const choose=i=>{cards.forEach(c=>c.hidden=true);tabs.forEach((t,k)=>t.setAttribute('aria-selected',k===i));show(views,views[i]);scrollTo({top:0})};
 tabs.forEach((t,i)=>t.onclick=()=>choose(i));
 choose(0);
+// A button either chooses a change itself or has nothing to do with the chosen one.
+addEventListener('click',e=>{if(!e.target.closest('button,a,#write'))panes.forEach(p=>p.mark(null))});
 addEventListener('keydown',e=>{
   if(e.metaKey||e.ctrlKey||e.altKey||e.isComposing||e.target.closest('textarea,input'))return;
   const pane=panes.find(p=>p.el.offsetParent);

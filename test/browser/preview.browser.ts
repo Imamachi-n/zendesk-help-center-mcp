@@ -595,6 +595,36 @@ describe(name, () => {
     expect(await page.locator('.warns:visible').count()).toBe(1);
   });
 
+  it.each([
+    ['', false],
+    [' where the frame runs no listeners', true],
+  ])('takes the frame off a change on a click elsewhere%s', async (_, unheard) => {
+    if (unheard) await withoutListeners();
+    const framed = () => page.frameLocator('iframe').locator('.hit').count();
+    const choose = async () => {
+      await page.locator('.change').first().click();
+      expect(await framed()).toBe(1);
+    };
+    // Long enough for the page to look at the frame a few times where it hears nothing.
+    const click = async (text: string) => {
+      const { x, y } = await at(text, RIGHT, 'start');
+      await page.mouse.click(x, y, { delay: 150 });
+    };
+
+    await choose();
+    await click(SECOND);
+    await expect.poll(framed).toBe(0);
+
+    await choose();
+    await page.locator('.cols').click();
+    expect(await framed()).toBe(0);
+
+    await choose();
+    await click(FIRST);
+    await page.locator('#theme').click();
+    expect(await framed()).toBe(1);
+  });
+
   it('keeps the title and the buttons in place while scrolling', async () => {
     const box = async (selector: string) => (await page.locator(selector).first().boundingBox())!;
     const bar = await box('.bar');
