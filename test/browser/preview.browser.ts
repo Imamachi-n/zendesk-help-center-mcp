@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, realpath, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, realpath, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { chromium, firefox, webkit, type Browser, type Page } from 'playwright';
@@ -72,6 +72,14 @@ describe(name, () => {
     expect(errors).toEqual([]);
   });
 
+  /** Playwright has no time limit for these, so a failure would not say where it stopped. */
+  const within = <T>(what: string, work: Promise<T>) =>
+    Promise.race([
+      work,
+      new Promise<never>((_, reject) =>
+        setTimeout(() => reject(new Error(`No end to: ${what}`)), 5_000).unref(),
+      ),
+    ]);
   /** The page sets the theme of the frame as soon as it can use it. */
   const ready = () => page.frameLocator('iframe').first().locator(':root[data-theme]').waitFor();
   const withoutListeners = async () => {
@@ -155,7 +163,7 @@ describe(name, () => {
     expect(await selection()).toBe('');
     await write('短くして');
     await page.locator('#send .send').click();
-    const [comment] = await articles.waitForComments();
+    const [comment] = await within('comments', articles.waitForComments());
     expect(comment).toMatchObject({ text: '短くして', selected });
   });
 
@@ -300,7 +308,9 @@ describe(name, () => {
     await page.locator('#write').waitFor({ state: 'hidden' });
 
     await page.locator('#send .send').click();
-    expect(await articles.waitForComments()).toMatchObject([{ text: '直した' }]);
+    expect(await within('comments', articles.waitForComments())).toMatchObject([
+      { text: '直した' },
+    ]);
     await click(SECOND, RIGHT);
     await expect.poll(() => box.inputValue()).toBe('直した');
     expect(await box.isEditable()).toBe(false);
@@ -364,13 +374,6 @@ describe(name, () => {
     expect(text).not.toMatch(/<\/?(h2|p|table|img)\b/);
   });
 
-  it('copies the exact source for the HTML view', async () => {
-    await page.locator('.copy').click();
-    const { html, text } = await copied('.html-copy');
-    expect(html).toBe('');
-    expect(text).toBe(await readFile(path.join(workspace, 'articles/100/ja/new.html'), 'utf8'));
-  });
-
   it('labels the fold button by what it will do', async () => {
     const button = page.locator('.unfold');
     expect(await button.textContent()).toBe('すべての段落を表示');
@@ -411,9 +414,8 @@ describe(name, () => {
     const click = async () => {
       await picture.scrollIntoViewIfNeeded();
       const { x, y, width, height } = (await picture.boundingBox())!;
-      await page.mouse.click(Math.round(x + width / 2), Math.round(y + height / 2), {
-        delay: 60,
-      });
+      const [left, top] = [Math.round(x + width / 2), Math.round(y + height / 2)];
+      await within('click', page.mouse.click(left, top, { delay: 60 }));
     };
     await expect
       .poll(async () => {
@@ -435,7 +437,7 @@ describe(name, () => {
     await expect.poll(() => box.inputValue()).toBe('大きくして');
     await page.locator('#write .cancel').click();
     await page.locator('#send .send').click();
-    expect(await articles.waitForComments()).toMatchObject([
+    expect(await within('comments', articles.waitForComments())).toMatchObject([
       { text: '大きくして', selected: '', paragraph: expect.stringContaining('［画像 ') },
     ]);
   });
@@ -454,6 +456,12 @@ describe(name, () => {
     const steps = await box('.paste');
     expect(steps.y).toBeGreaterThanOrEqual(bar.height);
     expect(steps.y + steps.height).toBeLessThanOrEqual(400);
+    await page.locator('.paste b').click();
+    expect(await page.locator('.paste').isVisible()).toBe(true);
+    // Most of the page is the frame, whose clicks do not reach the page.
+    await page.mouse.click(500, 300);
+    expect(await page.locator('.paste').isVisible()).toBe(false);
+    await page.locator('.copy').click();
     await page.locator('.paste .close').click();
     expect(await page.locator('.paste').isVisible()).toBe(false);
 

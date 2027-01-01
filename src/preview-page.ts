@@ -99,6 +99,8 @@ const ICONS = {
   external: icon(
     '<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
   ),
+  spread: icon('<path d="M12 9.5V2M8 6l4-4 4 4M12 14.5V22M8 18l4 4 4-4"/>', 'spread'),
+  fold: icon('<path d="M12 1.5V9M8 5l4 4 4-4M12 22.5V15M8 19l4-4 4 4"/>', 'fold'),
   moon: icon('<path d="M20.5 14.5A8.5 8.5 0 1 1 9.5 3.5a7 7 0 0 0 11 11z"/>', 'moon'),
   sun: icon(
     '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
@@ -139,7 +141,7 @@ function renderPasteSteps(page: PreviewPage, view: PreviewView): string {
     '「保存」を押す。「公開」は押さない',
   ];
   const items = steps.filter(Boolean).map((step) => `<li>${step}</li>`);
-  return `<div class="paste" role="status" data-html="${esc(view.body)}" data-base="${esc(page.baseUrl)}" data-title="${esc(view.title)}" hidden><button class="close" aria-label="閉じる">×</button><b>コピーしました。次は Zendesk で</b><ol>${items.join('')}</ol><p>見出しや画像が入らないとき、崩れるとき: <button class="chip html-copy">HTML をコピー</button> を押し、編集画面の「HTML」を開いて、中身をすべて置き換える</p></div>`;
+  return `<div class="paste" role="status" data-html="${esc(view.body)}" data-base="${esc(page.baseUrl)}" data-title="${esc(view.title)}" hidden><button class="close" aria-label="閉じる">×</button><b>コピーしました。次は Zendesk で</b><ol>${items.join('')}</ol></div>`;
 }
 
 function renderView(page: PreviewPage, view: PreviewView, several: boolean): string {
@@ -191,7 +193,7 @@ function renderPane(pane: Pane, switchable: boolean): string {
   return `<div class="pane"><div class="wrap"><nav class="side" aria-label="${pane.name}">
 <div class="nav"><b>${pane.name}</b><span class="position">${total ? `${total} か所` : `${pane.noun}なし`}</span><button class="previous" aria-label="前へ" title="前へ（p）">↑</button><button class="next" aria-label="次へ" title="次へ（n）">↓</button></div>
 <ol>${renderOutline(pane.stops)}</ol></nav>
-<main><div class="cols">${columns}<div class="buttons">${switchable ? `<button class="chip switch">${pane.other}</button>` : ''}${pane.folds ? '<button class="chip unfold">すべての段落を表示</button>' : ''}</div></div>
+<main><div class="cols">${columns}<div class="buttons">${switchable ? `<button class="chip switch">${pane.other}</button>` : ''}${pane.folds ? `<button class="chip unfold">${ICONS.spread}${ICONS.fold}<span>すべての段落を表示</span></button>` : ''}</div></div>
 ${pane.frame}</main></div></div>`;
 }
 
@@ -245,7 +247,7 @@ function renderChanges(page: PreviewPage, view: PreviewView): Pane {
     );
     if (!group.folded) return rows.join('');
     const label = `変更のない ${rows.length} 段落`;
-    return `<details><summary><span class="closed">${label}を表示</span><span class="opened">${label}を閉じる</span></summary>${rows.join('')}</details>`;
+    return `<details><summary><span class="closed">${ICONS.spread}${label}を表示</span><span class="opened">${ICONS.fold}${label}を閉じる</span></summary>${rows.join('')}</details>`;
   });
   const before = {
     text: `変更前（${view.kind === 'update_draft' ? '下書き' : '公開中'}）`,

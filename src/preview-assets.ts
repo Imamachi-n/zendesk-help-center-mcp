@@ -21,7 +21,7 @@ h1{margin:0;font-size:18px;line-height:1.4}.bar h1{flex:1;min-width:0;overflow:h
 .tabs em{margin-left:8px;padding:0 7px;border-radius:99px;background:var(--warn-ink);color:var(--head);font-style:normal;font-size:12px;font-weight:700}
 .actions{display:flex;gap:8px;align-items:center}.actions button{display:inline-flex;gap:7px;align-items:center;min-height:34px;white-space:nowrap;font-size:13px}
 .original{display:inline-flex;gap:5px;align-items:center;color:var(--tag);text-underline-offset:3px}.original svg{width:13px;height:13px}
-.bar svg,.original svg{flex-shrink:0;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.bar svg{width:16px;height:16px}
+.bar svg,.original svg,.unfold svg{flex-shrink:0;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.bar svg,.unfold svg{width:16px;height:16px}.unfold{display:inline-flex;gap:6px;align-items:center}.unfold:not(.open) .fold,.unfold.open .spread{display:none}
 .actions em{min-width:20px;padding:0 6px;border-radius:99px;background:var(--tag);color:var(--tag-ink);font-style:normal;font-size:12px;font-weight:700;line-height:20px;text-align:center}.actions em:empty{display:none}
 #theme{justify-content:center;width:38px;padding:0}#theme svg{width:18px;height:18px}
 :root[data-theme=dark] .moon,:root:not([data-theme=dark]) .sun{display:none}
@@ -46,7 +46,9 @@ h1{margin:0;font-size:18px;line-height:1.4}.bar h1{flex:1;min-width:0;overflow:h
 .cols>span{flex:1;padding:10px 24px 10px 38px}.cols>span+span{border-left:1px solid var(--line)}.cols .from{color:var(--before-ink)}.cols .to{color:var(--after-ink)}.cols .buttons{position:absolute;right:12px;top:6px;display:flex;gap:6px;font-weight:400}
 iframe{display:block;width:100%;border:0;height:80vh;background:var(--paper)}
 .main{background:var(--tag);color:var(--tag-ink);font-weight:700}.main:hover{background:var(--tag);filter:brightness(1.1)}
-.paste{position:absolute;right:12px;top:calc(100% + 8px);width:min(440px,calc(100vw - 24px));padding:12px 44px 14px 16px}.paste .close{position:absolute;right:6px;top:6px}.paste ol{margin:4px 0 0;padding-left:20px}.paste p{margin:8px 0 0}.paste a{color:var(--tag)}.paste .chip{min-height:24px;background:var(--chip-on)}
+.paste{position:absolute;right:12px;top:calc(100% + 8px);width:min(440px,calc(100vw - 24px));padding:12px 44px 14px 16px}.paste .close{position:absolute;right:6px;top:6px}/* Catches clicks on the frame, which the page does not hear. It lies behind the buttons of the bar. */
+.bar:has(.paste:not([hidden]))::before{content:"";position:fixed;inset:0;z-index:-1}
+.paste ol{margin:4px 0 0;padding-left:20px}.paste a{color:var(--tag)}.paste .chip{min-height:24px;background:var(--chip-on)}
 #comments{position:fixed;z-index:10;inset:var(--bar) 0 0 auto;width:min(360px,100vw);display:flex;flex-direction:column;background:var(--side);color:var(--side-ink);border-left:1px solid var(--side-line);color-scheme:dark;font-size:13px}
 #comments .heading{display:flex;align-items:center;justify-content:space-between;padding:10px 10px 10px 18px;border-bottom:1px solid var(--side-line);font-size:14px}.close{width:34px;height:34px;border:0;border-radius:8px;background:none;font-size:18px}.close:hover{background:var(--badge)}
 #comments .body{flex:1;overflow:auto;padding:4px 18px 170px}#comments ol{list-style:none;margin:0;padding:0}#comments li{padding:12px 0;border-bottom:1px solid var(--side-line);overflow-wrap:anywhere}#comments li p{margin:4px 0 6px;white-space:pre-wrap}.sent,.empty{color:var(--side-dim)}.whole{margin-top:12px}
@@ -81,7 +83,8 @@ img{max-width:100%;height:auto;display:block;border:1px solid var(--line);border
 .media{padding:12px 14px;background:var(--fold);border:1px dashed var(--dim);border-radius:4px;font-size:13px}
 ins,del{color:var(--ink);text-decoration:none;border-radius:3px;padding:1px 2px}ins{background:var(--after-mark)}del{background:var(--before-mark)}
 .note{font-size:13px;line-height:1.6;margin-top:4px;color:var(--dim)}code{font:12px ui-monospace,Menlo,monospace}
-summary{list-style:none;cursor:pointer;-webkit-user-select:none;user-select:none;background:var(--fold);color:var(--fold-ink);font-size:13px;padding:8px 24px 8px 38px}summary::-webkit-details-marker{display:none}summary:hover{text-decoration:underline}
+summary{list-style:none;cursor:pointer;-webkit-user-select:none;user-select:none;background:var(--fold);color:var(--fold-ink);font-size:13px;padding:8px 24px 8px 38px;border-block:1px solid var(--line)}summary::-webkit-details-marker{display:none}
+summary span{display:flex;align-items:center;gap:8px;margin-left:-28px}summary svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 /* Only the column where the mouse last went down can be selected. data-column keeps it so after the release,
    or the other column would be colored too until the script has read the selection. */
 :root:has(.half:first-child:active) .half+.half,:root:has(.half+.half:active) .half:first-child:not(:last-child),
@@ -330,7 +333,11 @@ const setup=el=>{
     if(!d||!d.body||!el.offsetParent)return;
     frame.style.height=Math.ceil(d.body.getBoundingClientRect().height)+'px';
     const folds=$('details',d);
-    $('.unfold',el).forEach(b=>b.textContent=folds.length&&folds.every(f=>f.open)?'変更のない段落をたたむ':'すべての段落を表示');
+    const open=!!folds.length&&folds.every(f=>f.open);
+    $('.unfold',el).forEach(b=>{
+      b.classList.toggle('open',open);
+      $('span',b)[0].textContent=open?'変更のない段落をたたむ':'すべての段落を表示';
+    });
   };
   const watchSelection=d=>{
     let picture;
@@ -477,10 +484,10 @@ $('.copy').forEach(button=>button.onclick=()=>{
   const text=doc.body.textContent.replace(/[\\r\\n]+/g,'\\n').trim();
   if(put(button,{'text/html':formatted,'text/plain':text}))card.hidden=false;
 });
-$('.html-copy').forEach(button=>button.onclick=()=>put(button,{'text/plain':button.closest('.paste').dataset.html}));
 $('.title-copy').forEach(button=>button.onclick=async()=>{
   try{await navigator.clipboard.writeText(button.closest('.paste').dataset.title);flash(button,'コピーしました')}catch{flash(button,'コピーできませんでした')}
 });
 $('.paste .close').forEach(button=>button.onclick=()=>button.closest('.paste').hidden=true);
 addEventListener('keydown',e=>{if(e.key==='Escape')cards.forEach(c=>c.hidden=true)});
+addEventListener('mousedown',e=>{if(!e.target.closest('.paste'))cards.forEach(c=>c.hidden=true)});
 `;
