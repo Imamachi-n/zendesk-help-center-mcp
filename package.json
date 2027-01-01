@@ -26,6 +26,7 @@
     "format:check": "prettier --check .",
     "private:check": "node scripts/check-private.mjs",
     "check": "pnpm run \"/^(format:check|private:check|lint|typecheck|test|build)$/\"",
+    "screenshots": "pnpm build && node scripts/screenshots.mjs",
     "smoke": "pnpm build && node scripts/smoke.mjs",
     "prepare": "git config core.hooksPath .githooks || true"
   },

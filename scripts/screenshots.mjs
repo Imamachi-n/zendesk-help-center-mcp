@@ -1,0 +1,150 @@
+// Takes the pictures of the README again. Everything in them is made up, and nothing is sent to Zendesk.
+import { mkdir, mkdtemp, realpath, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { chromium } from 'playwright';
+import { Articles } from '../dist/articles.js';
+import { ZendeskClient } from '../dist/zendesk.js';
+import { FakeZendesk } from '../test/fake-zendesk.ts';
+
+const OUT = path.resolve(import.meta.dirname, '../docs/images');
+const PICTURE = '<p><img src="/hc/article_attachments/1" alt="予約カレンダー"></p>';
+const OLD = `<p>予約カレンダーから、空いている会議室を予約できます。</p>
+<h2 id="h_book">予約のしかた</h2>
+<ol><li>左のメニューで「会議室」を開きます。</li><li>使いたい時間をクリックします。</li><li>「予約する」を押します。</li></ol>
+${PICTURE}
+<h2 id="h_change">予約を変える</h2>
+<p>予約を開いて、新しい時間を選びます。変更は、参加者にメールで届きます。</p>
+<h2 id="h_faq">よくある質問</h2>
+<p>電話での予約は、受付に伝えてください。</p>
+<h3>何日先まで予約できますか</h3><p>60 日先まで予約できます。</p>
+<h3>予約を取り消せますか</h3><p>始まる時間の前なら、いつでも取り消せます。</p>
+<h3>毎週の予約はできますか</h3><p>予約の画面で「くり返す」を選びます。</p>
+<h2 id="h_help">困ったときは</h2><p>画面の右上の「？」から問い合わせてください。</p>`;
+const NEW = OLD.replace('使いたい時間をクリックします', '使いたい時間をドラッグして選びます')
+  .replace('<li>「予約する」', '<li>参加者を追加します。</li><li>「予約する」')
+  .replace('メールで届きます', 'メールとアプリの通知で届きます')
+  .replace('<p>電話での予約は、受付に伝えてください。</p>\n', '');
+const ENGLISH = `<p>Book a free meeting room from the calendar.</p>
+<h2 id="h_book">How to book</h2>
+<ol><li>Open "Rooms" in the menu on the left.</li><li>Click the time you want.</li><li>Click "Book".</li></ol>
+${PICTURE.replace('予約カレンダー', 'Calendar')}
+<h2 id="h_change">Change a booking</h2>
+<h2 id="h_faq">Questions</h2>
+<p>To book by phone, call the front desk.</p>
+<h3>How far ahead can I book?</h3><p>Up to 60 days ahead.</p>
+<h3>Can I cancel a booking?</h3><p>Yes, at any time before it starts.</p>
+<h3>Can I book every week?</h3><p>Choose "Repeat" when you book.</p>
+<h2 id="h_help">Need help?</h2><p>Click "?" at the top right.</p>`;
+const THAI = ENGLISH.replace(/>[^<]+</g, (text) => (text.trim() === '><' ? text : '>ตัวอย่าง<'));
+
+/** The picture inside the article: the calendar of an app that does not exist. */
+const booking = (room, from, to, color, name) =>
+  `<i style="grid-area:${room + 1}/${from}/auto/${to};background:${color}">${name}</i>`;
+const CALENDAR = `<style>*{box-sizing:border-box}body{margin:0;font:15px system-ui,"Hiragino Sans",sans-serif;color:#33413a;background:#f4f7f5}
+header{padding:14px 22px;background:#2f6f57;color:#fff;font-weight:700}main{display:grid;grid-template:36px repeat(3,58px)/110px repeat(8,1fr);gap:6px;padding:16px 22px}
+b{align-self:center}i{display:grid;place-items:center;border-radius:8px;font-style:normal;font-weight:600}</style>
+<header>会議室の予約（見本）</header><main><b></b>${[9, 10, 11, 12, 13, 14, 15, 16].map((h) => `<b>${h}:00</b>`).join('')}
+${['けやき', 'さくら', 'もみじ'].map((name, i) => `<b style="grid-area:${i + 2}/1">${name}</b>`).join('')}
+${booking(1, 2, 4, '#bfe3d2', '定例')}${booking(1, 6, 8, '#f6d9a8', '面談')}${booking(2, 4, 7, '#c9d8f2', '研修')}${booking(3, 3, 5, '#f1c6c6', '打ち合わせ')}${booking(3, 7, 10, '#bfe3d2', '発表の練習')}</main>`;
+
+const zendesk = new FakeZendesk();
+zendesk.articles[100].translations = { ja: { title: '会議室を予約する', body: OLD } };
+zendesk.containers['sections/20'] = ['ja', 'en-us', 'th'];
+const workspace = path.join(await realpath(await mkdtemp(path.join(tmpdir(), 'zhc-'))), 'w');
+await mkdir(workspace);
+await mkdir(OUT, { recursive: true });
+const articles = new Articles(
+  { subdomain: 'example', workspace, clientId: 'client' },
+  new ZendeskClient('example', { fetch: zendesk.fetch, accessToken: async () => undefined }),
+);
+const file = async (name, body) => {
+  await writeFile(path.join(workspace, name), body);
+  return name;
+};
+await articles.fetch(100, undefined);
+const change = await articles.previewChange(100, {
+  locale: 'ja',
+  bodyPath: await file('ja.html', NEW),
+});
+const languages = await articles.previewLanguages(100, [
+  { locale: 'en-us', title: 'Book a meeting room', bodyPath: await file('en.html', ENGLISH) },
+  { locale: 'th', title: 'ตัวอย่าง', bodyPath: await file('th.html', THAI) },
+]);
+
+const browser = await chromium.launch();
+const draw = await browser.newPage({ viewport: { width: 900, height: 300 }, deviceScaleFactor: 2 });
+await draw.setContent(CALENDAR);
+const picture = await draw.screenshot();
+
+async function open(url, { height = 720, colorScheme = 'light' } = {}) {
+  const page = await browser.newPage({
+    viewport: { width: 1280, height },
+    deviceScaleFactor: 1.5,
+    colorScheme,
+  });
+  await page.route('https://example.zendesk.com/**', (route) =>
+    route.fulfill({ body: picture, contentType: 'image/png' }),
+  );
+  await page.goto(url);
+  await page.frameLocator('iframe').first().locator(':root[data-theme]').waitFor();
+  return page;
+}
+const save = (page, name) => page.screenshot({ path: path.join(OUT, `${name}.png`) });
+
+/** Selects a text in the right column like a person would, which opens the box for a comment. */
+async function select(page, text) {
+  const [from, to] = await page.locator('iframe').evaluate((frame, text) => {
+    const doc = frame.contentDocument;
+    const half = [...doc.querySelectorAll('.half:last-child')].find((h) =>
+      h.textContent.includes(text),
+    );
+    const { left, top } = frame.getBoundingClientRect();
+    const walk = doc.createTreeWalker(half, 4);
+    const places = [];
+    while (walk.nextNode())
+      for (let i = 0; i < walk.currentNode.length; i++) places.push([walk.currentNode, i]);
+    const start = half.textContent.indexOf(text);
+    return [places[start], places[start + text.length - 1]].map(([node, i], last) => {
+      const range = doc.createRange();
+      range.setStart(node, i);
+      range.setEnd(node, i + 1);
+      const r = range.getBoundingClientRect();
+      return [
+        Math.round(left + (last ? r.right - 1 : r.left + 1)),
+        Math.round(top + (r.top + r.bottom) / 2),
+      ];
+    });
+  }, text);
+  await page.mouse.click(...from);
+  await page.keyboard.down('Shift');
+  await page.mouse.click(...to);
+  await page.keyboard.up('Shift');
+  await page.locator('#write').waitFor();
+}
+
+await Promise.all([
+  (async () => save(await open(change.previewUrl), 'overview'))(),
+  (async () => save(await open(change.previewUrl, { colorScheme: 'dark' }), 'dark'))(),
+  (async () => save(await open(languages.previewUrl), 'languages'))(),
+  (async () => {
+    const page = await open(change.previewUrl, { height: 480 });
+    await page.locator('.copy').click();
+    await page.locator('.paste').waitFor();
+    await save(page, 'copy');
+  })(),
+  (async () => {
+    const page = await open(change.previewUrl);
+    await select(page, '使いたい時間をドラッグして選びます。');
+    await page.locator('#write textarea').fill('30 分単位で選べることも書いて');
+    await save(page, 'comment');
+    await page.locator('#write .add').click();
+    await page.frameLocator('iframe').locator('.half:last-child img').click();
+    await page.locator('#write textarea').fill('新しい画面の画像に差し替えたい');
+    await page.locator('#write .add').click();
+    await page.locator('#comment-list').click();
+    await save(page, 'comment-list');
+  })(),
+]);
+await browser.close();
+process.exit(0);
