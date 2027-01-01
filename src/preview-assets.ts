@@ -40,7 +40,7 @@ button{font:inherit;color:inherit;cursor:pointer}:focus-visible{outline:2px soli
 iframe{display:block;width:100%;border:0;height:80vh;background:var(--paper)}
 .main{background:var(--tag);color:var(--tag-ink);font-weight:700}.main:hover{background:var(--tag);filter:brightness(1.1)}
 .actions{display:flex;flex-wrap:wrap;gap:6px;margin-left:auto}
-.paste{padding:10px 14px;background:var(--chip);border-radius:8px;font-size:13px}.paste ol{margin:4px 0 0;padding-left:20px}.paste a{color:var(--tag)}.paste .chip{min-height:24px;background:var(--chip-on)}
+.paste{padding:10px 14px;background:var(--chip);border-radius:8px;font-size:13px}.paste ol{margin:4px 0 0;padding-left:20px}.paste p{margin:8px 0 0}.paste a{color:var(--tag)}.paste .chip{min-height:24px;background:var(--chip-on)}
 .sheet{position:relative;padding-right:44px}.marks{position:absolute;top:0;right:0;width:44px;height:100%;border-left:1px solid var(--line);background:var(--paper)}
 .marks button{position:absolute;left:7px;width:30px;height:28px;padding:0;border:1px solid transparent;border-radius:8px;background:none;color:var(--dim);font-size:13px;line-height:1}
 .marks button:hover,.marks button:focus-visible{border-color:var(--focus);color:var(--focus)}.marks .some{background:var(--focus);color:var(--paper);font-weight:700}.marks .some:hover{color:var(--paper)}
@@ -421,27 +421,34 @@ const flash=(button,text)=>{
   button.textContent=text;
   setTimeout(()=>button.textContent=label,1600);
 };
+const put=(button,formats)=>{
+  let copied=false;
+  const write=e=>{
+    e.preventDefault();
+    for(const [type,data] of Object.entries(formats))e.clipboardData.setData(type,data);
+    copied=true;
+  };
+  document.addEventListener('copy',write);
+  document.execCommand('copy');
+  document.removeEventListener('copy',write);
+  flash(button,copied?'コピーしました':'コピーできませんでした');
+  return copied;
+};
+const source=view=>$('.copy',view)[0].dataset;
 $('.copy').forEach(button=>button.onclick=()=>{
-  const {html,base}=button.dataset,doc=new DOMParser().parseFromString(html,'text/html');
+  const view=button.closest('.view'),{html,base}=source(view),doc=new DOMParser().parseFromString(html,'text/html');
   for(const name of ['src','href'])$('['+name+']',doc).forEach(e=>{
     const url=e.getAttribute(name);
     if(!url.startsWith('#')&&URL.canParse(url,base))e.setAttribute(name,new URL(url,base).href);
   });
-  let copied=false;
-  // Both at once: a source code field takes the text, and a visual editor the formatted version.
-  const put=e=>{
-    e.preventDefault();
-    e.clipboardData.setData('text/plain',html);
-    e.clipboardData.setData('text/html',doc.body.innerHTML);
-    copied=true;
-  };
-  document.addEventListener('copy',put);
-  document.execCommand('copy');
-  document.removeEventListener('copy',put);
-  flash(button,copied?'コピーしました':'コピーできませんでした');
-  if(copied)$('.paste',button.closest('.view'))[0].hidden=false;
+  const formatted=doc.body.innerHTML;
+  // Never the source here: an editor that takes the text version would show the tags to readers.
+  $('h1,h2,h3,h4,h5,h6,p,li,tr,pre,br',doc).forEach(e=>e.after('\\n'));
+  const text=doc.body.textContent.replace(/[\\r\\n]+/g,'\\n').trim();
+  if(put(button,{'text/html':formatted,'text/plain':text}))$('.paste',view)[0].hidden=false;
   panes.forEach(p=>p.fit());
 });
+$('.html-copy').forEach(button=>button.onclick=()=>put(button,{'text/plain':source(button.closest('.view')).html}));
 $('.title-copy').forEach(button=>button.onclick=async()=>{
   try{await navigator.clipboard.writeText($('h1',button.closest('.view'))[0].textContent);flash(button,'コピーしました')}catch{flash(button,'コピーできませんでした')}
 });

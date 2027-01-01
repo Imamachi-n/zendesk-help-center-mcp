@@ -97,7 +97,7 @@ function renderCopy(page: PreviewPage, view: PreviewView): { button: string; ste
   const retitled = view.rows[0]?.type !== 'same';
   const steps = [
     `<a href="${esc(editor)}" target="_blank" rel="noreferrer">編集画面を開く</a>。言語が${languageName(view.locale)}になっていることを確かめる`,
-    'ソースコード表示に切り替え、すべて選んで貼り付ける',
+    '本文をすべて選んで（⌘A / Ctrl+A）、貼り付ける（⌘V / Ctrl+V）。「書式なしで貼り付け」は使わない',
     retitled ? `タイトルも変える <button class="chip title-copy">タイトルをコピー</button>` : '',
     '「保存」を押す。「公開」は押さない',
   ];
@@ -106,7 +106,9 @@ function renderCopy(page: PreviewPage, view: PreviewView): { button: string; ste
     steps: `<div class="paste" role="status" hidden><b>コピーしました。次は Zendesk で</b><ol>${steps
       .filter(Boolean)
       .map((step) => `<li>${step}</li>`)
-      .join('')}</ol></div>`,
+      .join(
+        '',
+      )}</ol><p>見出しや画像が入らないとき、崩れるとき: <button class="chip html-copy">HTML をコピー</button> を押し、編集画面の「HTML」を開いて、中身をすべて置き換える</p></div>`,
   };
 }
 
