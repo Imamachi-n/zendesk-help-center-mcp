@@ -19,6 +19,9 @@ const BODY = [
   '<h2 id="h_b">最後</h2><p>終わり。</p>',
 ].join('');
 
+/** One try takes most of the second that poll() waits by default, or more on a busy computer. */
+const MANY_TRIES = { timeout: 5_000 };
+
 const LEFT = 0;
 const RIGHT = 1;
 
@@ -142,14 +145,32 @@ describe(name, () => {
     await page.locator('#write textarea').fill(text);
     await page.locator('#write .add').click();
   };
-  const copied = async (button: string) => {
+  /** The mouse moves only once here, and WebKit can lose that one move, unlike those of a real mouse. */
+  const rest = async (button: Locator) => {
+    const tip = page.locator('#tip');
+    let early = false;
+    await expect
+      .poll(async () => {
+        await page.mouse.move(700, 600);
+        await button.hover();
+        early = await tip.isVisible();
+        return tip.waitFor({ timeout: 1_500 }).then(
+          () => true,
+          () => false,
+        );
+      }, MANY_TRIES)
+      .toBe(true);
+    expect(early).toBe(false);
+    return (await tip.textContent())!;
+  };
+  const copied = async (copy: () => Promise<void>) => {
     await page.evaluate(() => {
       addEventListener('copy', (e) => {
         const get = (type: string) => e.clipboardData!.getData(type);
         Object.assign(window, { copied: { html: get('text/html'), text: get('text/plain') } });
       });
     });
-    await page.locator(button).click();
+    await copy();
     return page.evaluate(
       () => (window as unknown as { copied: { html: string; text: string } }).copied,
     );
@@ -380,13 +401,33 @@ describe(name, () => {
   });
 
   it('copies the article with its format, and never tags as plain text', async () => {
-    const { html, text } = await copied('.copy');
+    const { html, text } = await copied(() => page.locator('.copy').click());
     expect(html).toContain('<h2 id="h_a">');
     expect(html).toContain('<table>');
     expect(html).toContain('src="https://example.zendesk.com/hc/article_attachments/1"');
     expect(text).toContain(`追加。${FIRST}\n${SECOND}`);
     expect(text).toContain('管理者 <全員>');
     expect(text).not.toMatch(/<\/?(h2|p|table|img)\b/);
+  });
+
+  it('copies the article with a key, also after a click on it', async () => {
+    const steps = page.locator('.paste');
+    const press = () => page.keyboard.press('Alt+KeyC');
+    const { html, text } = await copied(press);
+    expect(html).toContain('<h2 id="h_a">');
+    expect(text).toContain(SECOND);
+    expect(await steps.isVisible()).toBe(true);
+    expect(await page.locator('.copy').textContent()).toBe('コピーしました');
+    await page.keyboard.press('Escape');
+
+    const { x, y } = await at(SECOND, RIGHT, 'start');
+    await page.mouse.click(x, y);
+    expect((await copied(press)).html).toBe(html);
+    await page.keyboard.press('Escape');
+
+    await page.keyboard.press('Alt+Slash');
+    await press();
+    expect(await steps.isVisible()).toBe(false);
   });
 
   it('labels the fold button by what it will do', async () => {
@@ -432,24 +473,21 @@ describe(name, () => {
       const [left, top] = [Math.round(x + width / 2), Math.round(y + height / 2)];
       await within('click', page.mouse.click(left, top, { delay: 60 }));
     };
-    await expect
-      .poll(async () => {
-        await click();
-        // Without listeners the page needs a moment, and another click would start it again.
-        return page
-          .locator('#write')
-          .waitFor({ timeout: 600 })
-          .then(
-            () => true,
-            () => false,
-          );
-      })
-      .toBe(true);
+    /** Without listeners a busy page can miss a click. It also needs a moment, and another click would start it again. */
+    const clickUntil = (text: string) =>
+      expect
+        .poll(async () => {
+          await click();
+          const shown = async () => (await box.isVisible()) && (await box.inputValue()) === text;
+          for (let i = 0; i < 12 && !(await shown()); i++) await page.waitForTimeout(50);
+          return shown();
+        }, MANY_TRIES)
+        .toBe(true);
+    await clickUntil('');
     expect(await page.locator('#write .target').textContent()).toBe('画像へのコメント');
     await write('大きくして');
     await expect.poll(() => picture.getAttribute('class')).toBe('noted');
-    await click();
-    await expect.poll(() => box.inputValue()).toBe('大きくして');
+    await clickUntil('大きくして');
     await page.locator('#write .cancel').click();
     await page.locator('#send .send').click();
     expect(await within('comments', articles.waitForComments())).toMatchObject([
@@ -752,15 +790,233 @@ describe(name, () => {
     expect(await places()).toEqual(before);
   });
 
+  describe('with a changed translation', () => {
+    const PARAGRAPHS = Array.from({ length: 12 }, (_, i) => `<p>Unchanged ${i}</p>`).join('');
+    const ENGLISH = `<h2>Invite</h2><p>Click Add.</p><p>Open from 8:00.</p>${PARAGRAPHS}<h2>End</h2><p>Bye.</p>`;
+    const JAPANESE = ENGLISH.replace('Click Add.', '「追加」を押します。')
+      .replace('Open from 8:00.', '8:00 からです。')
+      .replace('Bye.', '終わりです。')
+      .replace(/Unchanged/g, '変えていない段落');
+    const pane = () => page.locator('.pane:visible');
+    const pressed = () => page.locator('.bar [aria-pressed=true]').textContent();
+    const columns = () => pane().locator('.cols>span').allTextContents();
+    const row = (text: string) => pane().frameLocator('iframe').locator('.row', { hasText: text });
+
+    beforeEach(async () => {
+      const zendesk = new FakeZendesk();
+      zendesk.article.ja!.body = JAPANESE;
+      zendesk.article['en-us']!.body = ENGLISH;
+      articles = new Articles(
+        { subdomain: 'example', workspace, clientId: 'client' },
+        new ZendeskClient('example', { fetch: zendesk.fetch, accessToken: async () => undefined }),
+      );
+      await articles.fetch(100, undefined);
+      const file = async (locale: string, body: string) => {
+        await writeFile(path.join(workspace, `${locale}.html`), body);
+        return { locale, bodyPath: `${locale}.html` };
+      };
+      const { previewUrl } = await articles.previewLanguages(100, [
+        await file('ja', JAPANESE.replace('8:00', '7:30').replace('終わりです', 'おしまいです')),
+        await file('en-us', ENGLISH.replace('8:00', '7:30').replace('Click Add', 'Press Add')),
+        { ...(await file('th', ENGLISH.replace(/>[^<]+</g, '>ตัวอย่าง<'))), title: 'ตัวอย่าง' },
+      ]);
+      await page.goto(previewUrl!, { waitUntil: 'commit' });
+      await ready();
+    });
+
+    it('shows every language next to all that it can be compared with', async () => {
+      const languages = page.locator('.lang');
+      const choices = (i: number) => languages.nth(i).locator('[data-mode]');
+      const name = (i: number) => languages.nth(i).locator('[data-view]');
+      expect(
+        await languages.evaluateAll((all) =>
+          all.map((l) => [...l.querySelectorAll('[data-mode]')].map((b) => b.textContent)),
+        ),
+      ).toEqual([['変更前と比較'], ['変更前と比較', '日本語と比較'], ['日本語と比較']]);
+
+      const shown = async () => {
+        const current = page.locator('.lang.current');
+        expect(await current.locator('[aria-pressed=true]').count()).toBe(1);
+        return [await current.locator('[data-view]').innerText(), await pressed(), await columns()];
+      };
+      const changes = ['変更前（公開中）', '変更後'];
+      const english = ['原文（日本語・変更後）', '翻訳（アメリカ英語・変更後）'];
+      expect(await shown()).toEqual(['日本語', '変更前と比較', changes]);
+      await choices(1).last().click();
+      expect(await shown()).toEqual(['アメリカ英語', '日本語と比較', english]);
+      await choices(1).first().click();
+      expect(await shown()).toEqual(['アメリカ英語', '変更前と比較', changes]);
+
+      // A name keeps what was chosen, also after a language that offers only the other one.
+      await choices(1).last().click();
+      await choices(0).click();
+      expect(await shown()).toEqual(['日本語', '変更前と比較', changes]);
+      await name(1).click();
+      expect(await shown()).toEqual(['アメリカ英語', '日本語と比較', english]);
+
+      for (const expected of ['変更前と比較', '日本語と比較', '変更前と比較']) {
+        await page.keyboard.press('Alt+KeyL');
+        expect(await pressed()).toBe(expected);
+      }
+      await name(2).click();
+      const thai = ['原文（日本語・変更後）', '翻訳（タイ語）'];
+      expect(await shown()).toEqual([expect.stringContaining('タイ語'), '日本語と比較', thai]);
+      await page.keyboard.press('Alt+KeyL');
+      expect(await pressed()).toBe('日本語と比較');
+      expect(await pane().frameLocator('iframe').locator('.edited').count()).toBe(0);
+      expect(await pane().locator('.legend').count()).toBe(0);
+    });
+
+    it('goes to the next language with a key, round the ends', async () => {
+      const current = () => page.locator('.lang.current [data-view]').innerText();
+      const tip = page.locator('#tip');
+      const hint = (i: number) => rest(page.locator('[data-view]').nth(i));
+      const press = async (key: string) => {
+        await page.keyboard.press(key);
+        return (await current()).replace(/\s*要確認.*/s, '');
+      };
+      expect(await hint(1)).toMatch(/^次の言語へ.*→$/);
+      expect(await hint(2)).toMatch(/^前の言語へ.*←$/);
+      // Below the tab, so that what the language can be compared with stays in sight.
+      const tab = (await page.locator('.lang').nth(2).boundingBox())!;
+      expect((await tip.boundingBox())!.y).toBeGreaterThan(tab.y + tab.height);
+      for (const language of ['アメリカ英語', 'タイ語', '日本語']) {
+        expect(await press('Alt+ArrowRight')).toBe(language);
+      }
+      for (const language of ['タイ語', 'アメリカ英語']) {
+        expect(await press('Alt+ArrowLeft')).toBe(language);
+      }
+      // Also after a click on the article, and never while writing.
+      await row('Open from 7:30.').locator('.half').last().click();
+      await page.keyboard.press('Alt+ArrowRight');
+      await expect.poll(current).toContain('タイ語');
+      await page.keyboard.press('Alt+ArrowLeft');
+      await row('Open from 7:30.').locator('.half').last().click({ clickCount: 3 });
+      await page.locator('#write textarea').fill('書きかけ');
+      expect(await press('Alt+ArrowRight')).toBe('アメリカ英語');
+
+      await page.locator('#show-keys').click();
+      const listed = await page.locator('#keys kbd:last-child:visible').allTextContents();
+      expect(listed).toEqual(['↓', '↑', '→', '←', 'C', '+', '-', '0', 'A', 'L', 'D', '/']);
+    });
+
+    it('gives both keys to the only other language', async () => {
+      const { previewUrl } = await articles.previewLanguages(100, [
+        { locale: 'ja', bodyPath: 'ja.html' },
+        { locale: 'en-us', bodyPath: 'en-us.html' },
+      ]);
+      await page.goto(previewUrl!, { waitUntil: 'commit' });
+      await ready();
+      for (const [other, hint] of [
+        [1, '次の言語へ'],
+        [0, '前の言語へ'],
+      ] as const) {
+        const name = page.locator('[data-view]').nth(other);
+        expect(await rest(name)).toContain(hint);
+        await name.click();
+      }
+      for (const key of ['ArrowRight', 'ArrowRight', 'ArrowLeft', 'ArrowLeft']) {
+        const before = await page.locator('.lang.current').innerText();
+        await page.keyboard.press(`Alt+${key}`);
+        expect(await page.locator('.lang.current').innerText()).not.toBe(before);
+      }
+    });
+
+    it('marks what this preview changes, and what only one language changes', async () => {
+      await page.locator('[data-view]').nth(1).click();
+      await page.keyboard.press('Alt+KeyL');
+      const marked = (text: string) =>
+        row(text)
+          .locator('.half')
+          .evaluateAll((halves) => halves.map((half) => half.classList.contains('edited')));
+      expect(await marked('Press Add.')).toEqual([false, true]);
+      expect(await marked('Open from 7:30.')).toEqual([true, true]);
+      expect(await marked('Bye.')).toEqual([true, false]);
+      expect(await marked('Unchanged 0')).toEqual([false, false]);
+      expect(await pane().locator('.change').allTextContents()).toEqual([
+        '翻訳だけPress Add.',
+        '変更Open from 7:30.',
+        '原文だけおしまいです。',
+      ]);
+    });
+
+    it('stays at the same paragraph', async () => {
+      await page.setViewportSize({ width: 1440, height: 400 });
+      await page.locator('[data-view]').nth(1).click();
+      const top = async (text: string) => (await row(text).boundingBox())!.y;
+      const moved = async (text: string) => {
+        const before = await top(text);
+        await page.keyboard.press('Alt+KeyL');
+        return Math.abs((await top(text)) - before);
+      };
+      await pane().locator('.change', { hasText: '7:30' }).click();
+      expect(await moved('Open from 7:30.')).toBeLessThan(2);
+      expect(await row('Open from 7:30.').getAttribute('class')).toContain('hit');
+
+      await page.locator('.cols:visible').click({ position: { x: 300, y: 10 } });
+      const cols = (await page.locator('.cols:visible').boundingBox())!;
+      await page.evaluate((by) => scrollBy(0, by), (await top('Unchanged 4')) - cols.y - 30);
+      await page.keyboard.press('Alt+KeyL');
+      await page.locator('.unfold:visible').click();
+      await page.evaluate((by) => scrollBy(0, by), (await top('Unchanged 4')) - cols.y - 30);
+      expect(await moved('Unchanged 4')).toBeLessThan(2);
+    });
+
+    it('goes back to the comparison in which a comment was written', async () => {
+      await page.locator('[data-view]').nth(1).click();
+      await page.keyboard.press('Alt+KeyL');
+      await row('Bye.').locator('.half').last().click({ clickCount: 3 });
+      await page.locator('#write textarea').fill('訳も直す');
+      await page.locator('#write .add').click();
+      await page.keyboard.press('Alt+KeyL');
+      await page.locator('[data-view]').first().click();
+      await page.locator('#comment-list').click();
+      await page.locator('#comments .list .place').click();
+      expect(await pressed()).toBe('日本語と比較');
+      expect(await row('Bye.').isVisible()).toBe(true);
+    });
+
+    it.each([1280, 940, 700, 390])('has room for the languages, %i px wide', async (width) => {
+      await page.setViewportSize({ width, height: 760 });
+      const box = async (locator: Locator) => (await locator.boundingBox())!;
+      const last = page.locator('.lang').last();
+      await last.locator('[data-mode]').click();
+      const [language, tabs] = [await box(last), await box(page.locator('.tabs'))];
+      const [actions, bar] = [await box(page.locator('.actions')), await box(page.locator('.bar'))];
+      const apart = tabs.x + tabs.width <= actions.x || tabs.y >= actions.y + actions.height;
+      expect(apart).toBe(true);
+      // All of the chosen language can be seen, also where the others have to scroll.
+      expect(language.x).toBeGreaterThanOrEqual(tabs.x);
+      expect(language.x + language.width).toBeLessThanOrEqual(tabs.x + tabs.width + 1);
+      expect(language.y + language.height).toBeLessThanOrEqual(bar.y + bar.height + 1);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+      if (width < 900) return;
+      const first = await box(page.locator('.lang').first());
+      expect(first.x + first.width).toBeGreaterThan(tabs.x + 50);
+    });
+
+    it('offers both comparisons for a single language too', async () => {
+      const { previewUrl } = await articles.previewChange(100, {
+        locale: 'en-us',
+        bodyPath: 'en-us.html',
+      });
+      await page.goto(previewUrl!, { waitUntil: 'commit' });
+      await ready();
+      expect(await pressed()).toBe('変更前と比較');
+      await page.keyboard.press('Alt+KeyL');
+      expect(await pressed()).toBe('日本語と比較');
+      // The source is not part of this preview.
+      expect(await columns()).toEqual(['原文（日本語）', '翻訳（アメリカ英語・変更後）']);
+    });
+  });
+
   it('shows the key of a button when the mouse rests on it', async () => {
     const tip = page.locator('#tip');
     const buttons = page.locator('[data-key]:visible:enabled');
     const width = await page.evaluate(() => innerWidth);
-    expect(await buttons.count()).toBe(8);
+    expect(await buttons.count()).toBe(9);
     for (const button of await buttons.all()) {
-      await button.hover();
-      expect(await tip.isVisible()).toBe(false);
-      await tip.waitFor();
+      await rest(button);
       expect(await tip.locator('kbd').count()).toBe(2);
       const box = (await tip.boundingBox())!;
       expect(box.x).toBeGreaterThanOrEqual(0);
@@ -769,9 +1025,7 @@ describe(name, () => {
       expect(await tip.isVisible()).toBe(false);
     }
     // Gone once the button is used, and not back before the mouse returns.
-    await page.locator('.zoom button').last().hover();
-    await tip.waitFor();
-    expect(await tip.textContent()).toMatch(/^大きくする.*\+$/);
+    expect(await rest(page.locator('.zoom button').last())).toMatch(/^大きくする.*\+$/);
     await page.mouse.down();
     await page.mouse.up();
     await page.waitForTimeout(700);
@@ -782,7 +1036,7 @@ describe(name, () => {
     const list = page.locator('#keys');
     await page.locator('#show-keys').click();
     const shown = () => list.locator('kbd:last-child:visible').allTextContents();
-    expect(await shown()).toEqual(['↓', '↑', '+', '-', '0', 'A', 'D', '/']);
+    expect(await shown()).toEqual(['↓', '↑', 'C', '+', '-', '0', 'A', 'D', '/']);
     await page.keyboard.press('Escape');
     expect(await list.isVisible()).toBe(false);
     for (const shown of [true, false, true]) {

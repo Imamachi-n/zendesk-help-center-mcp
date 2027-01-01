@@ -23,7 +23,7 @@ Zendesk Help Center の記事を編集するローカル MCP サーバー。使�
 
 - 変更したら `pnpm check` を通す
 - プレビュー画面を変えたら `pnpm test:browser` も通す。ブラウザごとに動きが違うので、3 つとも通す。初回は `pnpm exec playwright install chromium webkit firefox` を実行する
-- 見た目を変えたら、明るい表示・暗い表示・スマホの幅を目で見る。`pnpm screenshots` で README の画像を撮り直し、コミットする前に 1 枚ずつ見る
+- 見た目を変えたら、ライトモード・ダークモード・スマホの幅を目で見る。`pnpm screenshots` で README の画像を撮り直し、コミットする前に 1 枚ずつ見る
 - バグを直すときは、先に失敗するテストを書く。後から足したテストは、コードをわざと壊して落ちることを確かめる
 - `src/zendesk.ts` を変えたら、`ZENDESK_SUBDOMAIN=example pnpm smoke 123456789` で実際の Help Center でも確かめる（読み取りだけ）。サブドメインと記事 ID はユーザーに聞く。想定と違ったら、`test/fake-zendesk.ts` を実際の挙動に合わせる
 - `save_draft` と `upload_image` は本物の Zendesk に書き込む。動作確認のために、ユーザーに確認せずに使わない

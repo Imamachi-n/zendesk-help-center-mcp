@@ -2,7 +2,7 @@ import path from 'node:path';
 import * as z from 'zod/v4';
 import { CommentInbox, readComments } from './comments.js';
 import type { Config } from './config.js';
-import { alignBlocks, diffLines, toBlocks } from './diff.js';
+import { alignBlocks, diffLines, toBlocks, type Row } from './diff.js';
 import { findWarnings, headings, images, links, removedFrom } from './html.js';
 import { readImage } from './images.js';
 import { renderPreviewPage, type ChangeKind, type PreviewView } from './preview-page.js';
@@ -67,6 +67,8 @@ export interface LanguageEdit {
 // Derived from the content, so an approval cannot carry over to text edited after the preview.
 const changeIdOf = (change: Change | LanguageSet) =>
   `chg_${sha256(JSON.stringify(change)).slice(0, 24)}`;
+
+const changedBlock = (row: Row) => (row.type === 'add' || row.type === 'mod' ? [row.after] : []);
 
 /**
  * What a reader gets, ignoring how Zendesk reformats the HTML it stores. Pictures are compared by description
@@ -286,9 +288,9 @@ export class Articles {
     }
     // A translation is checked against the text it will sit next to, including an edit in the same preview.
     const original = translations.find((t) => t.locale === article.source_locale);
-    const source =
-      contents.find((c) => c.locale === article.source_locale)?.after ??
-      (original && { title: original.title, body: original.body ?? '' });
+    const contentOf = ({ title, body }: Translation) => ({ title, body: body ?? '' });
+    const edited = contents.find((c) => c.locale === article.source_locale);
+    const source = edited?.after ?? (original && contentOf(original));
 
     const prepared = [];
     for (const { locale, current, after } of contents) {
@@ -298,12 +300,16 @@ export class Articles {
           sectionId: article.section_id,
           articleId,
           locale,
-          before: current && { title: current.title, body: current.body ?? '' },
+          before: current && contentOf(current),
           after,
           original: current ?? original,
           source:
             source && locale !== article.source_locale
-              ? { ...source, locale: article.source_locale }
+              ? {
+                  ...source,
+                  locale: article.source_locale,
+                  before: edited?.current && contentOf(edited.current),
+                }
               : undefined,
         }),
       );
@@ -557,14 +563,18 @@ export class Articles {
     after: DraftContent;
     /** What Zendesk has now: this translation, or the source of a new one. */
     original: { locale: string; draft: boolean } | undefined;
-    source: (DraftContent & { locale: string }) | undefined;
+    source: (DraftContent & { locale: string; before: DraftContent | undefined }) | undefined;
   }): Promise<Prepared> {
     const { kind, articleId, locale, before, after, source } = input;
     const oldBody = before?.body ?? '';
     const blocks = toBlocks(after.title, after.body);
     const rows = alignBlocks(before ? toBlocks(before.title, oldBody) : [], blocks);
     const diff = diffLines(rows);
-    const pairs = source && pairTranslation(toBlocks(source.title, source.body), blocks);
+    const sourceBlocks = source ? toBlocks(source.title, source.body) : [];
+    const pairs = source && pairTranslation(sourceBlocks, blocks);
+    const sourceRows = source?.before
+      ? alignBlocks(toBlocks(source.before.title, source.before.body), sourceBlocks)
+      : [];
     const warnings = [
       ...findWarnings(oldBody, after.body),
       ...(pairs ? translationWarnings(pairs) : []),
@@ -605,7 +615,14 @@ export class Articles {
       rows,
       warnings,
       original: input.original && { locale: input.original.locale, draft: input.original.draft },
-      source: source && pairs && { locale: source.locale, pairs },
+      source: source &&
+        pairs && {
+          locale: source.locale,
+          pairs,
+          edited: source.before !== undefined,
+          // All of a new translation is new, so there is nothing that could have been forgotten.
+          changed: new Set(before ? [...sourceRows, ...rows].flatMap(changedBlock) : []),
+        },
     };
     await this.#workspace.write(this.#workspace.changeDir(changeId), {
       'change.json': `${JSON.stringify(change, null, 2)}\n`,

@@ -15,11 +15,18 @@ button{font:inherit;color:inherit;cursor:pointer}:focus-visible{outline:2px soli
 h1,.nav b,.cols,.sec.has{font-feature-settings:"palt"}
 /* All that is above the outline and the article stays while the page scrolls: if a part of it scrolled away,
    the buttons for the next change would move from under the pointer. --stay is the height of it. */
-:root:has(.tabs){--bar:48px;--stay:80px}
+:root:has(.tabs){--bar:66px;--stay:106px}
 .bar{position:sticky;top:0;z-index:10;display:flex;gap:20px;align-items:center;height:var(--bar);padding:0 20px;background:var(--paper)}
 h1{margin:0;font-size:18px;line-height:1.4;letter-spacing:.01em}h1,.facts{min-width:0;overflow:hidden;white-space:nowrap}h1{text-overflow:ellipsis}.about{flex:1;min-width:0}
-.tabs{display:flex;flex:1;gap:24px;min-width:0;align-self:stretch;overflow-x:auto}.tabs button{flex-shrink:0;border:0;border-bottom:3px solid transparent;background:none;padding:3px 0 0;color:var(--dim)}.tabs button:hover{color:var(--ink)}.tabs [aria-selected=true]{border-color:var(--ink);color:var(--ink);font-weight:700}
+/* One tab for each language, with all that it can be compared with. Only what is shown is filled.
+   The tab of the shown language is as white as the page below, which makes the rest of the bar stand back. */
+.bar:has(.tabs){background:var(--fold);box-shadow:inset 0 -1px var(--line)}.bar:has(.tabs) .chip:not(.main):hover,.lang:not(.current) .modes button:hover{background:var(--line)}
+.tabs{display:flex;flex:1;min-width:0;margin-left:-11px;align-self:stretch;overflow-x:auto;scrollbar-width:none}
+.lang{display:flex;flex-direction:column;flex-shrink:0;justify-content:center;padding:0 10px 3px;border:solid transparent;border-width:3px 1px 0}
+.lang>button{padding:0 8px;border:0;background:none;color:var(--dim);text-align:left}.lang>button:hover{color:var(--ink)}.lang.current{border-color:var(--ink) var(--line) transparent;background:var(--paper)}.current>button{color:var(--ink);font-weight:700}
 .tabs em{margin-left:8px;color:var(--before-ink);font-style:normal;font-size:13px;font-weight:700}
+.modes{display:flex;flex-shrink:0;border:1px solid var(--dim);border-radius:3px;overflow:hidden}.modes button{display:inline-flex;gap:6px;align-items:center;justify-content:center;min-height:28px;padding:0 12px 0 10px;border:0;background:none;color:var(--dim);font-size:13px;white-space:nowrap}.modes button:hover{background:var(--fold);color:var(--ink)}.modes svg{width:15px;height:15px}.modes [aria-pressed=true]{background:var(--ink)!important;color:var(--paper)!important;font-weight:700}
+.lang .modes{gap:2px;border:0;border-radius:0}.lang .modes button{min-height:24px;padding:0 8px;border-radius:3px;font-size:12px}
 .chip{min-height:30px;padding:0 12px;border:0;border-radius:3px;background:none;color:var(--ink);font-size:13px}.chip:hover{background:var(--fold)}
 .main{background:var(--act);color:var(--act-ink);font-weight:700}.main:hover{background:var(--act-on)}
 .actions{display:flex;gap:4px;align-items:center}.actions button{display:inline-flex;gap:7px;align-items:center;min-height:32px;white-space:nowrap}.actions .main{justify-content:center;margin-left:12px;padding:0 14px}
@@ -49,12 +56,12 @@ svg{flex-shrink:0;width:16px;height:16px;fill:none;stroke:currentColor;stroke-wi
 .side li .change{align-items:baseline}.change b{flex-shrink:0;min-width:30px;color:var(--dim);font-size:12px}.change.add b,.change ins{color:var(--after-ink)}.change.del b,.change del{color:var(--before-ink)}.change ins{text-decoration:none}
 .change span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.side .change[aria-current=true]{background:var(--fold)}.change[aria-current=true] span{font-weight:600}
 .cols{position:sticky;top:var(--stay);z-index:4;display:flex;font-weight:700}
-.cols>span{flex:1;display:flex;align-items:center;padding:0 12px 0 calc(24px*var(--zoom));border-top:3px solid var(--ink)}.cols>span+span{box-shadow:inset 1px 0 var(--line)}.cols .from{border-color:var(--before-ink);color:var(--before-ink)}.cols .to{border-color:var(--after-ink);color:var(--after-ink)}.cols .buttons{position:absolute;right:0;top:5px;display:flex;gap:6px;font-weight:400}.cols .chip{min-height:26px}
+.cols>span{flex:1;display:flex;align-items:center;padding:0 12px 0 calc(24px*var(--zoom));border-top:3px solid var(--ink)}.cols>span+span{box-shadow:inset 1px 0 var(--line)}.cols .from{border-color:var(--before-ink);color:var(--before-ink)}.cols .to{border-color:var(--after-ink);color:var(--after-ink)}.cols .buttons{position:absolute;right:0;top:5px;display:flex;gap:6px;font-weight:400}.cols .chip{min-height:26px}.legend{align-self:center;padding:0 8px;color:var(--dim);font-size:12px;line-height:26px}.legend::before{content:"●";margin-right:5px;color:var(--after-ink);font-size:9px;vertical-align:1px}
 iframe{display:block;width:100%;border:0;height:80vh;background:var(--paper)}
 #write,#send,.paste{background:var(--paper);border:1px solid var(--ink);border-radius:3px;box-shadow:0 6px 24px #0000001f;font-size:13px}
 /* Clicks on the padding must not count as clicks beside the dialog, so the padding is inside. */
 #keys{width:min(420px,calc(100vw - 24px));max-height:calc(100vh - 24px);padding:0;border:1px solid var(--ink);border-radius:3px;background:var(--paper);color:var(--ink);box-shadow:0 6px 24px #0000001f;font-size:13px}#keys::backdrop{background:#00000059}
-.sheet{padding:10px 20px 16px}.sheet .heading{display:flex;align-items:center;justify-content:space-between;margin-right:-10px;font-size:15px}.sheet h2{margin:12px 0 2px;color:var(--dim);font-size:12px}.sheet dl{margin:0;border-top:1px solid var(--line)}.sheet dl div{display:flex;gap:16px;align-items:center;justify-content:space-between;padding:5px 0;border-bottom:1px solid var(--line)}.sheet dd{display:flex;gap:4px;flex-shrink:0;margin:0}.sheet p{margin:12px 0 0;color:var(--dim);font-size:12px}
+.sheet{padding:10px 20px 16px}.sheet section:not(:has([data-for]:not([hidden]))){display:none}.sheet .heading{display:flex;align-items:center;justify-content:space-between;margin-right:-10px;font-size:15px}.sheet h2{margin:12px 0 2px;color:var(--dim);font-size:12px}.sheet dl{margin:0;border-top:1px solid var(--line)}.sheet dl div{display:flex;gap:16px;align-items:center;justify-content:space-between;padding:5px 0;border-bottom:1px solid var(--line)}.sheet dd{display:flex;gap:4px;flex-shrink:0;margin:0}.sheet p{margin:12px 0 0;color:var(--dim);font-size:12px}
 #tip{position:fixed;z-index:12;display:flex;gap:4px;align-items:center;padding:5px 6px 5px 10px;border:1px solid var(--ink);border-radius:3px;background:var(--paper);box-shadow:0 6px 24px #0000001f;font-size:12px;white-space:nowrap;pointer-events:none}#tip span{margin-right:6px}
 kbd{display:inline-block;min-width:26px;padding:1px 7px;border:1px solid var(--dim);border-radius:3px;background:var(--fold);font:13px/20px system-ui,sans-serif;text-align:center}
 .close{width:34px;height:34px;border:0;border-radius:3px;background:none;font-size:18px}.close:hover{background:var(--fold)}
@@ -74,11 +81,16 @@ textarea{display:block;width:100%;resize:vertical;padding:10px;border:1px solid 
 #send{position:fixed;z-index:11;right:16px;bottom:16px;width:min(328px,calc(100vw - 32px));padding:12px;display:grid;gap:8px}#send p{margin:0}#send p:empty{display:none}.send,.newer{display:block;width:100%;padding:9px;border:0;border-radius:3px;background:var(--act);color:var(--act-ink);font-weight:700;text-align:center;text-decoration:none}.send:hover,.newer:hover{background:var(--act-on)}
 .tools .main:disabled,#send .send:disabled{background:var(--fold);color:var(--dim);cursor:default}
 @media(min-width:1100px){.commenting .view{margin-right:360px}}
+/* The languages need the room more than the words on the buttons. */
+@media(max-width:1100px){.bar:has(.modes) .actions>button:not(.said)>span{display:none}.lang{padding-inline:6px}.tabs{margin-left:-7px}}
 @media(max-width:900px){.wrap{grid-template-columns:minmax(0,1fr);gap:20px;padding:0 16px}.side{position:static;height:auto;max-height:240px}.side li button{min-height:32px;align-items:center}.bar{gap:12px;padding:0 16px}
 :root{--bar:76px}:root:has(.tabs){--stay:var(--bar)}
 .bar:has(.about){display:grid;grid-template:48px 20px/minmax(0,1fr) auto;gap:0 12px;align-content:start}.about{display:contents}.about .facts{grid-area:2/1/auto/-1}.facts{gap:14px;overflow-x:auto;scrollbar-width:none}
-.top{position:static;display:block;height:auto;padding:4px 16px 8px}}
-@media(max-width:700px){.zoom .reset{display:none}.actions>button:not(.said)>span{display:none}.tabs em span{display:none}.actions .main{margin-left:4px;padding:0 12px}}
+.top{position:static;display:block;height:auto;padding:4px 16px 8px}
+/* No room beside the other buttons, so these get a line of their own. */
+.bar>.modes{grid-area:3/1/auto/-1}.bar>.modes button{flex:1}:root:has(.bar>.modes){--bar:114px}.bar:has(>.modes){grid-template-rows:48px 20px 38px}}
+@media(max-width:700px){.zoom .reset{display:none}.actions>button:not(.said)>span{display:none}.actions .main{margin-left:4px;padding:0 12px}
+:root:has(.tabs){--bar:106px}.bar:has(.tabs){flex-direction:column-reverse;gap:0}.bar:has(.tabs) .actions{align-self:flex-end;flex-shrink:0;height:46px}.bar .tabs{flex:1;align-self:stretch}}
 /* By the width of the article and not of the window, as in the frame: the comments also make it narrower. */
 main{container-type:inline-size}@container(max-width:640px){.cols>span{padding-left:0}.cols>span+span{display:none}.cols .from{border-image:linear-gradient(90deg,var(--before-ink) 50%,var(--after-ink) 50%) 1;font-size:0}.cols .from::after{content:"− 変更前　+ 変更後";font-size:13px;color:var(--ink)}}
 `;
@@ -90,7 +102,7 @@ body{zoom:var(--zoom);display:flow-root;margin:0;background:var(--paper);color:v
 .half{position:relative;min-width:0;padding:3px 12px 3px 24px}.half+.half{border-left:1px solid var(--line)}
 /* Only a whole paragraph gets a background. Where a few words changed, the marks on the words are enough. */
 .del>.old,.check{background:var(--before)}.add>.now{background:var(--after)}
-.old::before,.now::before,.check::before{position:absolute;left:4px;width:16px;text-align:center;font-weight:700;color:var(--before-ink)}.old::before{content:"−"}.now::before{content:"+";color:var(--after-ink)}.check::before{content:"!"}
+.old::before,.now::before,.check::before,.edited::before{position:absolute;left:4px;width:16px;text-align:center;font-weight:700;color:var(--before-ink)}.old::before{content:"−"}.now::before{content:"+";color:var(--after-ink)}.check::before{content:"!"}.edited::before{content:"●";color:var(--after-ink);font-size:9px}
 /* All of a new article is new, so marking every paragraph would only be noise. */
 .new .now{background:none}.new .now::before{content:none}
 .void::after{color:var(--dim);font-size:14px}.add>.void::after{content:"（なし）"}.del>.void::after{content:"（削除）"}.pair>.void:first-child::after{content:"（原文になし）"}.pair>.void:last-child::after{content:"（訳なし）"}
@@ -118,7 +130,7 @@ details[open] .closed,details:not([open]) .opened{display:none}
 /* The chosen change. Only a line: a background already means that a whole paragraph was added or deleted.
    In front, or the next row of a table would cover the lower edge. */
 .hit{position:relative}.hit::after{content:"";position:absolute;z-index:1;inset:0;border:1px solid var(--ink);pointer-events:none}
-@media(max-width:640px){.row{grid-template-columns:1fr}.half{padding-inline:24px 5px}.half+.half{border-left:0}.old::before,.now::before,.check::before{left:2px}.void,.same .half:first-child:not(:last-child){display:none}}
+@media(max-width:640px){.row{grid-template-columns:1fr}.half{padding-inline:24px 5px}.half+.half{border-left:0}.old::before,.now::before,.check::before,.edited::before{left:2px}.void,.same .half:first-child:not(:last-child){display:none}}
 /* Articles set text colors for a white page, which would vanish on a dark one. */
 :root[data-theme=dark] .half :is([style],[color],[bgcolor]){color:inherit!important;background-color:transparent!important}
 `;
@@ -131,7 +143,7 @@ const saved=(key=KEY)=>{try{return localStorage.getItem(key)}catch{return null}}
 const theme=()=>document.documentElement.dataset.theme;
 const setTheme=value=>{
   [document,...$('iframe').map(f=>f.contentDocument)].forEach(d=>{if(d&&d.documentElement)d.documentElement.dataset.theme=value});
-  themeButton.ariaLabel=value==='dark'?'明るい表示にする':'暗い表示にする';
+  themeButton.ariaLabel=value==='dark'?'ライトモードにする':'ダークモードにする';
 };
 setTheme(saved()||(system.matches?'dark':'light'));
 themeButton.onclick=()=>{
@@ -460,15 +472,31 @@ const setup=el=>{
     if(row)row.classList.add('hit');
   };
   const covered=()=>{const cols=$('.cols',el)[0];return cols.offsetHeight+parseFloat(getComputedStyle(cols).top)};
+  const place=row=>{const r=row.getBoundingClientRect();return {top:frame.getBoundingClientRect().top+r.top,height:r.height}};
+  const below=row=>{const r=place(row);return r.top+r.height>covered()};
+  const chosen=()=>$('.hit',frame.contentDocument).find(row=>below(row)&&place(row).top<innerHeight);
+  const first=rows=>$(rows,frame.contentDocument).find(row=>!row.closest('details:not([open])')&&below(row));
   // Returns what scrolls back to the same words after their size changed: the chosen change, or else what is at the top.
   const hold=()=>{
-    const line=covered(),place=row=>{const r=row.getBoundingClientRect();return {top:frame.getBoundingClientRect().top+r.top,height:r.height}};
-    const below=row=>{const r=place(row);return r.top+r.height>line};
-    const chosen=$('.hit',frame.contentDocument).find(row=>below(row)&&place(row).top<innerHeight);
-    const row=chosen||$('.row',frame.contentDocument).find(row=>!row.closest('details:not([open])')&&below(row));
-    if(!row||!scrollY&&!chosen)return ()=>{};
-    const from=place(row),y=Math.max(from.top,line),part=(y-from.top)/from.height;
+    const hit=chosen(),row=hit||first('.row');
+    if(!row||!scrollY&&!hit)return ()=>{};
+    const from=place(row),y=Math.max(from.top,covered()),part=(y-from.top)/from.height;
     return ()=>{const to=place(row);scrollBy(0,to.top+part*to.height-y)};
+  };
+  // The paragraph that is being read, and what shows it at the same height in the pane that compares it with something else.
+  const reading=()=>{
+    const hit=chosen(),line=hit&&hit.dataset.line,row=line?hit:first('.row[data-line]');
+    return row&&(line||scrollY)?{line:row.dataset.line,top:place(row).top,chosen:!!line}:null;
+  };
+  const resume=({line,top,chosen})=>{
+    const row=$('.row[data-line="'+line+'"]',frame.contentDocument)[0];
+    if(!row)return;
+    let folded=row.closest('details:not([open])');
+    if(chosen){
+      if(folded){folded.open=true;folded=null;fit()}
+      mark(row);
+    }
+    scrollBy(0,place(folded||row).top-top);
   };
   const jump=id=>{
     const d=frame.contentDocument,row=d.getElementById(id);
@@ -498,31 +526,64 @@ const setup=el=>{
     all.forEach(d=>d.open=open);
     fit();
   });
-  const pane={el,frame,fit,hold,jump,mark};
+  const pane={el,frame,fit,hold,reading,resume,jump,mark};
   return pane;
 };
 const views=$('.view');
 panes.push(...$('.pane').map(setup));
 const tabs=$('[data-view]');
 const show=(elements,chosen)=>{comments.keep();elements.forEach(e=>e.hidden=e!==chosen);panes.forEach(p=>p.fit())};
-views.forEach(view=>{
-  const own=$('.pane',view);
-  show(own,own[0]);
-  $('.switch',view).forEach(b=>b.onclick=()=>show(own,own.find(p=>!p.contains(b))));
+// What the languages are compared with, as far as they can be: not all of them have both.
+const modes=$('[data-mode]',$('.bar')[0]);
+let mode='changes';
+const viewOf=b=>{const lang=b.closest('.lang');return lang?views[$('.lang').indexOf(lang)]:views[0]};
+const compare=to=>{
+  mode=to;
+  views.forEach(view=>{
+    const own=$('.pane',view);
+    show(own,own.find(p=>p.dataset.mode===mode)||own[0]);
+  });
+  point();
+};
+const point=()=>modes.forEach(b=>b.setAttribute('aria-pressed',$('.pane',viewOf(b)).some(p=>p.offsetParent&&p.dataset.mode===b.dataset.mode)));
+compare(mode);
+modes.forEach(b=>b.onclick=()=>{
+  if(b.ariaPressed==='true')return;
+  const visible=()=>panes.find(p=>p.el.offsetParent),view=viewOf(b);
+  if(view.hidden){
+    // The only choice of a language says nothing about the others.
+    if($('.pane',view).length>1)compare(b.dataset.mode);
+    return choose(views.indexOf(view));
+  }
+  const at=visible().reading();
+  compare(b.dataset.mode);
+  if(at)visible().resume(at);
 });
 const reveal=pane=>{
   const view=pane.el.closest('.view');
   if(view.hidden)choose(views.indexOf(view));
-  if(pane.el.hidden)show($('.pane',view),pane.el);
+  if(pane.el.hidden)compare(pane.el.dataset.mode);
 };
 const cards=$('.paste');
-const choose=i=>{cards.forEach(c=>c.hidden=true);tabs.forEach((t,k)=>t.setAttribute('aria-selected',k===i));show(views,views[i]);scrollTo({top:0})};
+const choose=i=>{cards.forEach(c=>c.hidden=true);
+  tabs.forEach((t,k)=>{
+    t.setAttribute('aria-current',k===i);
+    t.parentElement.classList.toggle('current',k===i);
+    // Round the ends, so the only other language has both keys. The first one is shown, and points to where it is.
+    const sides=[[i+1,'ArrowRight'],[i-1,'ArrowLeft']];
+    t.dataset.key=k===i?'':(k<i?sides.reverse():sides).filter(([n])=>(n+tabs.length)%tabs.length===k).map(([,key])=>key).join(' ');
+  });
+  show(views,views[i]);point();
+  if(tabs[i])tabs[i].parentElement.scrollIntoView({block:'nearest',inline:'nearest'});
+  scrollTo({top:0});
+};
 tabs.forEach((t,i)=>t.onclick=()=>choose(i));
 choose(0);
 // A button either chooses a change itself or has nothing to do with the chosen one.
 addEventListener('click',e=>{if(!e.target.closest('button,a,#write,dialog'))panes.forEach(p=>p.mark(null))});
 const keys=document.getElementById('keys');
-const buttonOf=key=>$('[data-key]').find(b=>b.dataset.key===key&&!b.closest('[hidden]'));
+// Two buttons can share a key, which then presses the one that is not pressed yet, in the language that is shown.
+const buttonOf=key=>$('[data-key]').find(b=>b.dataset.key.split(' ').includes(key)&&b.ariaPressed!=='true'&&!b.closest('[hidden],.lang:not(.current) .modes'));
 document.getElementById('show-keys').onclick=()=>{
   if(keys.open)return keys.close();
   // A translation next to its source has nothing to unfold.
@@ -535,16 +596,18 @@ const tip=document.getElementById('tip');
 let resting=0;
 const hideTip=()=>{clearTimeout(resting);tip.hidden=true};
 $('[data-key]').forEach(button=>{
-  const row=$('[data-for]',keys).find(r=>r.dataset.for===button.dataset.key);
   button.onmouseleave=hideTip;
   button.onmouseenter=()=>{
     hideTip();
+    const [key]=button.dataset.key.split(' '),row=$('[data-for]',keys).find(r=>r.dataset.for===key);
+    if(!row||button.closest('.lang:not(.current) .modes'))return;
     resting=setTimeout(()=>{
       tip.replaceChildren(make('span','',$('dt',row)[0].textContent),...$('kbd',row).map(k=>k.cloneNode(true)));
       tip.hidden=false;
       const at=button.getBoundingClientRect(),room=document.documentElement.clientWidth-tip.offsetWidth-8;
       tip.style.left=Math.max(8,Math.min(at.left+(at.width-tip.offsetWidth)/2,room))+'px';
-      tip.style.top=at.bottom+6+'px';
+      // Below all of a tab, or the name of a language would cover what it can be compared with.
+      tip.style.top=(button.closest('.lang')||button).getBoundingClientRect().bottom+6+'px';
     },500);
   };
 });
@@ -556,15 +619,16 @@ const KEY_OF={Equal:'+',Semicolon:'+',Minus:'-',Digit0:'0',Slash:'/'};
 // A declaration, as the frames may already be listening with it.
 function shortcut(e){
   hideTip();
+  if(e.key==='Escape')cards.forEach(c=>c.hidden=true);
   if(!e.altKey||e.metaKey||e.ctrlKey||e.isComposing||e.target.closest('textarea,input'))return;
   const key=KEY_OF[e.code]||e.code;
-  // With Shift, these select text.
-  if(key.startsWith('Arrow')&&(e.shiftKey||keys.open))return;
+  // With Shift, the arrows select text. What these do would be hidden behind the list of the keys.
+  if(key.startsWith('Arrow')&&e.shiftKey||keys.open&&/^Arrow|KeyC/.test(key))return;
   const button=buttonOf(key);
   if(!button)return;
   e.preventDefault();
   // Held down, these would only flicker.
-  if(!e.repeat||!['/','KeyA','KeyD'].includes(key))button.click();
+  if(!e.repeat||!['/','KeyA','KeyC','KeyD','KeyL','ArrowLeft','ArrowRight'].includes(key))button.click();
 }
 addEventListener('keydown',shortcut);
 const flash=(button,copied)=>{
@@ -605,6 +669,5 @@ $('.title-copy').forEach(button=>button.onclick=async()=>{
   try{await navigator.clipboard.writeText(button.closest('.paste').dataset.title);flash(button,true)}catch{flash(button,false)}
 });
 $('.paste .close').forEach(button=>button.onclick=()=>button.closest('.paste').hidden=true);
-addEventListener('keydown',e=>{if(e.key==='Escape')cards.forEach(c=>c.hidden=true)});
 addEventListener('mousedown',e=>{if(!e.target.closest('.paste'))cards.forEach(c=>c.hidden=true)});
 `;

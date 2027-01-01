@@ -36,6 +36,16 @@ ${PICTURE.replace('予約カレンダー', 'Calendar')}
 <h3>Can I cancel a booking?</h3><p>Yes, at any time before it starts.</p>
 <h3>Can I book every week?</h3><p>Choose "Repeat" when you book.</p>
 <h2 id="h_help">Need help?</h2><p>Click "?" at the top right.</p>`;
+/** Still says to click the time, as if that was forgotten. */
+const NEW_ENGLISH = ENGLISH.replace(
+  '<li>Click "Book"',
+  '<li>Add the people to invite.</li><li>Click "Book"',
+)
+  .replace(
+    'Change a booking</h2>',
+    'Change a booking</h2>\n<p>Open the booking and choose a new time. Everyone invited gets an email and a notification.</p>',
+  )
+  .replace('<p>To book by phone, call the front desk.</p>\n', '');
 const THAI = ENGLISH.replace(/>[^<]+</g, (text) => (text.trim() === '><' ? text : '>ตัวอย่าง<'));
 
 /** The picture inside the article: the calendar of an app that does not exist. */
@@ -70,6 +80,12 @@ const change = await articles.previewChange(100, {
 const languages = await articles.previewLanguages(100, [
   { locale: 'en-us', title: 'Book a meeting room', bodyPath: await file('en.html', ENGLISH) },
   { locale: 'th', title: 'ตัวอย่าง', bodyPath: await file('th.html', THAI) },
+]);
+zendesk.articles[100].translations['en-us'] = { title: 'Book a meeting room', body: ENGLISH };
+await articles.fetch(100, undefined);
+const compared = await articles.previewLanguages(100, [
+  { locale: 'ja', bodyPath: 'ja.html' },
+  { locale: 'en-us', bodyPath: await file('en-new.html', NEW_ENGLISH) },
 ]);
 
 const browser = await chromium.launch();
@@ -127,6 +143,12 @@ await Promise.all([
   (async () => save(await open(change.previewUrl), 'overview'))(),
   (async () => save(await open(change.previewUrl, { colorScheme: 'dark' }), 'dark'))(),
   (async () => save(await open(languages.previewUrl), 'languages'))(),
+  (async () => {
+    const page = await open(compared.previewUrl);
+    await page.locator('.lang [data-mode]').last().click();
+    await page.mouse.move(0, 0);
+    await save(page, 'compare');
+  })(),
   (async () => {
     const page = await open(change.previewUrl);
     const larger = page.locator('.zoom button').last();
