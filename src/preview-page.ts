@@ -66,6 +66,7 @@ const isNew = (view: PreviewView) =>
 export function renderPreviewPage(page: PreviewPage): string {
   const several = page.views.length > 1;
   const title = esc(page.views[0]?.title ?? '');
+  const facts = page.views.map((view) => renderFacts(page, view));
   // Pasting needs an article to paste into.
   const pasteable = page.articleId !== null;
   const tabs = page.views.map((view, i) => {
@@ -78,10 +79,18 @@ export function renderPreviewPage(page: PreviewPage): string {
 <html lang="ja"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${CSP}">
 <meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,"><title>${title} の変更</title><style>${PAGE_CSS}</style></head>
 <body>
-<header class="bar">${several ? `<div class="tabs" role="tablist" aria-label="言語">${tabs.join('')}</div>` : `<h1 title="${title}">${title}</h1>`}
+<header class="bar">${several ? `<div class="tabs" role="tablist" aria-label="言語">${tabs.join('')}</div>` : `<div class="about"><h1 title="${title}">${title}</h1>${facts[0] ?? ''}</div>`}
 <div class="actions"><button class="chip" id="comment-list" aria-label="コメント一覧">${ICONS.comment}<span>コメント一覧</span><em></em></button><button class="chip" id="theme">${ICONS.moon}${ICONS.sun}</button>${pasteable ? `<button class="chip main copy">${ICONS.copy}<span>Zendesk 用にコピー</span></button>` : ''}</div>
 ${pasteable ? page.views.map((view) => renderPasteSteps(page, view)).join('\n') : ''}</header>
-${page.views.map((view) => renderView(page, view, several)).join('\n')}
+${page.views
+  .map((view, i) => {
+    const name = esc(view.title);
+    const top = several
+      ? `<div class="top"><h1 title="${name}">${name}</h1>${facts[i]}</div>\n`
+      : '';
+    return `<section class="view" data-locale="${esc(view.locale)}">${top}${renderPanes(page, view)}</section>`;
+  })
+  .join('\n')}
 ${COMMENTS}
 <script>${PAGE_SCRIPT}</script></body></html>
 `;
@@ -150,7 +159,7 @@ function renderPasteSteps(page: PreviewPage, view: PreviewView): string {
   return `<div class="paste" role="status" data-html="${esc(view.body)}" data-base="${esc(page.baseUrl)}" data-title="${esc(view.title)}" hidden><button class="close" aria-label="閉じる">×</button><b>コピーしました。次は Zendesk で</b><ol>${items.join('')}</ol></div>`;
 }
 
-function renderView(page: PreviewPage, view: PreviewView, several: boolean): string {
+function renderFacts(page: PreviewPage, view: PreviewView): string {
   const count = (...types: Row['type'][]) => view.rows.filter((r) => types.includes(r.type)).length;
   const problems = view.source?.pairs.filter((p) => p.problem).length ?? 0;
   const facts = [
@@ -162,15 +171,20 @@ function renderView(page: PreviewPage, view: PreviewView, several: boolean): str
       : `<span>${count('add', 'del', 'mod')} か所の変更</span><span>追加 ${count('add', 'mod')} ・ 削除 ${count('del', 'mod')}</span>`,
     view.source ? `<span>原文との違い ${problems} か所</span>` : '',
   ];
+  return `<div class="facts">${facts.join('')}</div>`;
+}
+
+function renderPanes(page: PreviewPage, view: PreviewView): string {
   const warnings = view.warnings.map((w) => `<li>${esc(w)}</li>`).join('');
   // Every paragraph of a new translation is new, so comparing it with nothing would only be noise.
   const panes = [
     ...(view.source && isNew(view) ? [] : [renderChanges(page, view)]),
     ...(view.source ? [renderTranslation(page, view.source, view.locale)] : []),
   ];
-  return `<section class="view" data-locale="${esc(view.locale)}"><div class="top">${several ? `<h1>${esc(view.title)}</h1>` : ''}<div class="facts">${facts.join('')}</div>
-${warnings ? `<div class="warns" role="note"><b>反映する前に確認</b><ul>${warnings}</ul></div>` : ''}</div>
-${panes.map((pane) => renderPane(pane, panes.length > 1)).join('\n')}</section>`;
+  const note = warnings
+    ? `<div class="warns" role="note"><b>反映する前に確認</b><ul>${warnings}</ul></div>\n`
+    : '';
+  return panes.map((pane) => renderPane(pane, panes.length > 1, note)).join('\n');
 }
 
 interface Pane {
@@ -194,14 +208,14 @@ interface Stop {
   className?: string;
 }
 
-function renderPane(pane: Pane, switchable: boolean): string {
+function renderPane(pane: Pane, switchable: boolean, note: string): string {
   const total = pane.stops.filter((s) => s.label).length;
   const columns = pane.columns.map((c) => `<span class="${c.className}">${c.text}</span>`).join('');
   return `<div class="pane"><div class="wrap"><nav class="side" aria-label="${pane.name}">
 <div class="nav"><b>${pane.name}</b><span class="position">${total ? `${total} か所` : `${pane.noun}なし`}</span><button class="previous" aria-label="前へ" title="前へ（p）">↑</button><button class="next" aria-label="次へ" title="次へ（n）">↓</button></div>
 <ol>${renderOutline(pane.stops)}</ol></nav>
 <main><div class="cols">${columns}<div class="buttons">${switchable ? `<button class="chip switch">${pane.other}</button>` : ''}${pane.folds ? `<button class="chip unfold">${ICONS.spread}${ICONS.fold}<span>すべての段落を表示</span></button>` : ''}</div></div>
-${pane.frame}</main></div></div>`;
+${note}${pane.frame}</main></div></div>`;
 }
 
 function renderOutline(stops: Stop[]): string {

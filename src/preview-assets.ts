@@ -7,45 +7,47 @@ const COLORS = `
 --before:#35201a;--before-ink:#ff8a6b;--after:#1a2a3d;--after-ink:#8fbff5}`;
 
 export const PAGE_CSS = `${COLORS}
-:root{--bar:60px;--act:var(--after-ink);--act-on:#083a75;--act-ink:#fff}
+:root{--bar:56px;--stay:var(--bar);--act:var(--after-ink);--act-on:#083a75;--act-ink:#fff}
 :root[data-theme=dark]{--act-on:#b0d2f9;--act-ink:#10233a}
 *{box-sizing:border-box}[hidden]{display:none!important}
 body{margin:0;font:14px/1.6 system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;color:var(--ink);background:var(--paper);-webkit-font-smoothing:antialiased}
 button{font:inherit;color:inherit;cursor:pointer}:focus-visible{outline:2px solid var(--act);outline-offset:-2px}
 h1,.nav b,.cols,.sec.has{font-feature-settings:"palt"}
-/* Stays while the page scrolls. What is below it scrolls away, so nothing has to change size. */
-.bar{position:sticky;top:0;z-index:10;display:flex;gap:20px;align-items:center;height:var(--bar);padding:0 32px;background:var(--paper)}
-h1{margin:0;font-size:22px;line-height:1.4;letter-spacing:.01em}.bar h1{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* All that is above the outline and the article stays while the page scrolls: if a part of it scrolled away,
+   the buttons for the next change would move from under the pointer. --stay is the height of it. */
+:root:has(.tabs){--bar:48px;--stay:80px}
+.bar{position:sticky;top:0;z-index:10;display:flex;gap:20px;align-items:center;height:var(--bar);padding:0 20px;background:var(--paper)}
+h1{margin:0;font-size:18px;line-height:1.4;letter-spacing:.01em}h1,.facts{min-width:0;overflow:hidden;white-space:nowrap}h1{text-overflow:ellipsis}.about{flex:1;min-width:0}
 .tabs{display:flex;flex:1;gap:24px;min-width:0;align-self:stretch;overflow-x:auto}.tabs button{flex-shrink:0;border:0;border-bottom:3px solid transparent;background:none;padding:3px 0 0;color:var(--dim)}.tabs button:hover{color:var(--ink)}.tabs [aria-selected=true]{border-color:var(--ink);color:var(--ink);font-weight:700}
 .tabs em{margin-left:8px;color:var(--before-ink);font-style:normal;font-size:13px;font-weight:700}
 .chip{min-height:30px;padding:0 12px;border:0;border-radius:3px;background:none;color:var(--ink);font-size:13px}.chip:hover{background:var(--fold)}
 .main{background:var(--act);color:var(--act-ink);font-weight:700}.main:hover{background:var(--act-on)}
-.actions{display:flex;gap:4px;align-items:center}.actions button{display:inline-flex;gap:7px;align-items:center;min-height:34px;white-space:nowrap}.actions .main{margin-left:12px;padding:0 16px}
+.actions{display:flex;gap:4px;align-items:center}.actions button{display:inline-flex;gap:7px;align-items:center;min-height:32px;white-space:nowrap}.actions .main{margin-left:12px;padding:0 14px}
 .actions em{color:var(--before-ink);font-style:normal;font-size:14px;font-weight:700;line-height:20px}.actions em:empty{display:none}
 svg{flex-shrink:0;width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8}
 #theme{justify-content:center;width:38px;padding:0}#theme svg{width:18px;height:18px}
 :root[data-theme=dark] .moon,:root:not([data-theme=dark]) .sun{display:none}
 .unfold{display:inline-flex;gap:6px;align-items:center}.unfold:not(.open) .fold,.unfold.open .spread{display:none}
-.top{display:grid;gap:12px;padding:0 32px 22px}.top:has(h1){padding-top:10px}
-.facts{display:flex;flex-wrap:wrap;gap:4px 20px;align-items:center;color:var(--dim);font-size:13px}.tag{color:var(--ink);font-weight:700}
+.top{position:sticky;top:var(--bar);z-index:5;display:flex;gap:20px;align-items:center;height:calc(var(--stay) - var(--bar));padding:0 20px;background:var(--paper)}.top .facts{flex-shrink:0}
+.facts{display:flex;gap:20px;align-items:center;line-height:20px;color:var(--dim);font-size:13px}.tag{color:var(--ink);font-weight:700}
 .original{display:inline-flex;gap:5px;align-items:center;color:var(--ink);text-decoration-thickness:1px;text-underline-offset:3px}.original svg{width:13px;height:13px}
-.warns{display:flex;flex-wrap:wrap;gap:2px 16px;padding:9px 14px;border:1.5px solid var(--before-ink);font-size:13px}.warns b{color:var(--before-ink)}
+.warns{display:flex;flex-wrap:wrap;gap:2px 16px;margin:8px 0 4px;padding:5px 12px;border:1.5px solid var(--before-ink);font-size:13px}.warns b{color:var(--before-ink)}
 .warns ul{flex:1 1 320px;margin:0;padding:0;list-style:none;overflow-wrap:anywhere}
-.wrap{display:grid;grid-template-columns:264px minmax(0,1fr);gap:32px;padding:0 32px}
-.side{position:sticky;top:var(--bar);align-self:start;height:calc(100vh - var(--bar));overflow:auto;overscroll-behavior:contain;padding-bottom:24px}
+.wrap{display:grid;grid-template-columns:216px minmax(0,1fr);gap:20px;padding:0 20px}
+.side{position:sticky;top:var(--stay);align-self:start;height:calc(100vh - var(--stay));overflow:auto;overscroll-behavior:contain;padding-bottom:24px}
 /* As high as .cols, so that the lines of both go on across the page. */
-.nav,.cols{height:46px;border-bottom:1px solid var(--ink);background:var(--paper);font-size:14px}
-.nav{position:sticky;top:0;z-index:1;display:flex;gap:6px;align-items:center;margin-bottom:8px;border-top:3px solid var(--ink);font-variant-numeric:tabular-nums}
-.nav b{margin-right:auto}.nav span{color:var(--dim);font-size:13px}.nav button{width:28px;height:28px;border:0;border-radius:3px;background:none}.nav button:hover{background:var(--fold)}
-.side ol{list-style:none;margin:0;padding:0}.side ol ol{margin-bottom:10px}
-.side li button{display:flex;gap:8px;width:100%;min-height:32px;padding:5px 6px;text-align:left;border:0;background:none;font-size:13px;line-height:1.5}.side li button:hover{background:var(--fold)}
+.nav,.cols{height:34px;border-bottom:1px solid var(--ink);background:var(--paper);font-size:13px}
+.nav{position:sticky;top:0;z-index:1;display:flex;gap:6px;align-items:center;margin-bottom:4px;border-top:3px solid var(--ink);font-variant-numeric:tabular-nums}
+.nav b{margin-right:auto}.nav span{color:var(--dim);font-size:12px}.nav button{width:26px;height:26px;border:0;border-radius:3px;background:none}.nav button:hover{background:var(--fold)}
+.side ol{list-style:none;margin:0;padding:0}.side ol ol{margin-bottom:4px}
+.side li button{display:flex;gap:8px;width:100%;min-height:24px;padding:2px 6px;text-align:left;border:0;background:none;font-size:13px;line-height:20px}.side li button:hover{background:var(--fold)}
 .side li button span{min-width:0;overflow-wrap:anywhere}
 .side li .sec{justify-content:space-between;align-items:center;padding-inline:0;color:var(--dim)}.side li .has{color:var(--ink);font-weight:700}
 .sec em{flex-shrink:0;color:var(--dim);font-style:normal;font-weight:400}
 .side li .change{align-items:baseline}.change b{flex-shrink:0;min-width:30px;color:var(--dim);font-size:12px}.change.add b,.change ins{color:var(--after-ink)}.change.del b,.change del{color:var(--before-ink)}.change ins{text-decoration:none}
 .change span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.side .change[aria-current=true]{background:var(--fold)}.change[aria-current=true] span{font-weight:600}
-.cols{position:sticky;top:var(--bar);z-index:4;display:flex;font-weight:700}
-.cols>span{flex:1;display:flex;align-items:center;padding:0 24px 0 32px;border-top:3px solid var(--ink)}.cols>span+span{box-shadow:inset 1px 0 var(--line)}.cols .from{border-color:var(--before-ink);color:var(--before-ink)}.cols .to{border-color:var(--after-ink);color:var(--after-ink)}.cols .buttons{position:absolute;right:0;top:9px;display:flex;gap:6px;font-weight:400}
+.cols{position:sticky;top:var(--stay);z-index:4;display:flex;font-weight:700}
+.cols>span{flex:1;display:flex;align-items:center;padding:0 12px 0 24px;border-top:3px solid var(--ink)}.cols>span+span{box-shadow:inset 1px 0 var(--line)}.cols .from{border-color:var(--before-ink);color:var(--before-ink)}.cols .to{border-color:var(--after-ink);color:var(--after-ink)}.cols .buttons{position:absolute;right:0;top:5px;display:flex;gap:6px;font-weight:400}.cols .chip{min-height:26px}
 iframe{display:block;width:100%;border:0;height:80vh;background:var(--paper)}
 #write,#send,.paste{background:var(--paper);border:1px solid var(--ink);border-radius:3px;box-shadow:0 6px 24px #0000001f;font-size:13px}
 .close{width:34px;height:34px;border:0;border-radius:3px;background:none;font-size:18px}.close:hover{background:var(--fold)}
@@ -65,7 +67,10 @@ textarea{display:block;width:100%;resize:vertical;padding:10px;border:1px solid 
 #send{position:fixed;z-index:11;right:16px;bottom:16px;width:min(328px,calc(100vw - 32px));padding:12px;display:grid;gap:8px}#send p{margin:0}#send p:empty{display:none}.send,.newer{display:block;width:100%;padding:9px;border:0;border-radius:3px;background:var(--act);color:var(--act-ink);font-weight:700;text-align:center;text-decoration:none}.send:hover,.newer:hover{background:var(--act-on)}
 .tools .main:disabled,#send .send:disabled{background:var(--fold);color:var(--dim);cursor:default}
 @media(min-width:1100px){.commenting .view{margin-right:360px}}
-@media(max-width:900px){.wrap{grid-template-columns:minmax(0,1fr);gap:20px;padding:0 16px}.side{position:static;height:auto;max-height:240px}.bar{gap:12px;padding:0 16px}.bar h1{font-size:19px}.top{padding-inline:16px}}
+@media(max-width:900px){.wrap{grid-template-columns:minmax(0,1fr);gap:20px;padding:0 16px}.side{position:static;height:auto;max-height:240px}.side li button{min-height:32px;align-items:center}.bar{gap:12px;padding:0 16px}
+:root{--bar:76px}:root:has(.tabs){--stay:var(--bar)}
+.bar:has(.about){display:grid;grid-template:48px 20px/minmax(0,1fr) auto;gap:0 12px;align-content:start}.about{display:contents}.about .facts{grid-area:2/1/auto/-1}.facts{gap:14px;overflow-x:auto;scrollbar-width:none}
+.top{position:static;display:block;height:auto;padding:4px 16px 8px}}
 @media(max-width:700px){.actions>button:not(.said)>span{display:none}.tabs em span{display:none}.actions .main{margin-left:4px;padding:0 12px}}
 /* By the width of the article and not of the window, as in the frame: the comments also make it narrower. */
 main{container-type:inline-size}@container(max-width:640px){.cols>span{padding-left:0}.cols>span+span{display:none}.cols .from{border-image:linear-gradient(90deg,var(--before-ink) 50%,var(--after-ink) 50%) 1;font-size:0}.cols .from::after{content:"− 変更前　+ 変更後";font-size:13px;color:var(--ink)}}
@@ -73,29 +78,29 @@ main{container-type:inline-size}@container(max-width:640px){.cols>span{padding-l
 
 export const ARTICLE_CSS = `${COLORS}
 *{box-sizing:border-box}html{overflow:hidden}
-body{display:flow-root;margin:0;background:var(--paper);color:var(--ink);font:16px/1.85 system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;overflow-wrap:anywhere;-webkit-font-smoothing:antialiased}
+body{display:flow-root;margin:0;background:var(--paper);color:var(--ink);font:14px/20px system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;overflow-wrap:anywhere;-webkit-font-smoothing:antialiased}
 .row{display:grid;grid-template-columns:1fr 1fr}.new .row{grid-template-columns:1fr}
-.half{position:relative;min-width:0;padding:9px 28px 9px 32px}.half+.half{border-left:1px solid var(--line)}
+.half{position:relative;min-width:0;padding:3px 12px 3px 24px}.half+.half{border-left:1px solid var(--line)}
 /* Only a whole paragraph gets a background. Where a few words changed, the marks on the words are enough. */
 .del>.old,.check{background:var(--before)}.add>.now{background:var(--after)}
-.old::before,.now::before,.check::before{position:absolute;left:8px;width:16px;text-align:center;font-weight:700;color:var(--before-ink)}.old::before{content:"−"}.now::before{content:"+";color:var(--after-ink)}.check::before{content:"!"}
+.old::before,.now::before,.check::before{position:absolute;left:4px;width:16px;text-align:center;font-weight:700;color:var(--before-ink)}.old::before{content:"−"}.now::before{content:"+";color:var(--after-ink)}.check::before{content:"!"}
 /* All of a new article is new, so marking every paragraph would only be noise. */
 .new .now{background:none}.new .now::before{content:none}
 .void::after{color:var(--dim);font-size:14px}.add>.void::after{content:"（なし）"}.del>.void::after{content:"（削除）"}.pair>.void:first-child::after{content:"（原文になし）"}.pair>.void:last-child::after{content:"（訳なし）"}
-.k-h1,.k-h2{padding-top:30px}.k-h3,.k-h4,.k-h5,.k-h6{padding-top:20px}
-.title,h1,h2,h3,h4,h5,h6{margin:0;font-size:16px;font-weight:700;line-height:1.5;letter-spacing:.01em;font-feature-settings:"palt"}.title{font-size:24px;line-height:1.45}h1{font-size:22px}h2{font-size:21px}h3{font-size:17px}
+.k-title{padding-top:16px}.k-h1,.k-h2{padding-top:14px}.k-h3,.k-h4,.k-h5,.k-h6{padding-top:10px}.k-img{padding-block:6px}
+.title,h1,h2,h3,h4,h5,h6{margin:0;font-size:14px;font-weight:700;line-height:1.4;letter-spacing:.01em;font-feature-settings:"palt"}.title{font-size:19px}h1{font-size:18px}h2{font-size:17px}h3{font-size:15px}
 p,pre,blockquote{margin:0}p,.li{text-wrap:pretty}pre{white-space:pre-wrap;font-size:13px;line-height:1.5}blockquote{border-left:3px solid var(--line);padding-left:14px;color:var(--dim);line-height:1.5}
-.li{display:flex;gap:10px}.li>i{font-style:normal;min-width:1.3em;text-align:right;color:var(--dim)}
-.tr{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);border:1px solid var(--line)}.tr>span{padding:7px 12px}.tr>span+span{border-left:1px solid var(--line)}.tr [data-cell=th]{font-weight:700;background:var(--fold)}
+.li{display:flex;gap:8px}.li>i{font-style:normal;min-width:1.3em;text-align:right;color:var(--dim)}
+.tr{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);border:1px solid var(--line)}.tr>span{padding:3px 10px}.tr>span+span{border-left:1px solid var(--line)}.tr [data-cell=th]{font-weight:700;background:var(--fold)}
 /* The rows of a table touch and share a border, also when the other side is higher. */
-.k-tr{display:grid;grid-template:1fr/minmax(0,1fr);padding-block:0}.k-tr.first{padding-top:9px}.k-tr.last{padding-bottom:9px}.k-tr:not(.first)>.tr{margin-top:-1px}
-.k-tr::before{top:8px}.k-tr.first::before{top:17px}.k-tr>.note{padding-bottom:8px}
+.k-tr{display:grid;grid-template:1fr/minmax(0,1fr);padding-block:0}.k-tr.first{padding-top:6px}.k-tr.last{padding-bottom:6px}.k-tr:not(.first)>.tr{margin-top:-1px}
+.k-tr::before{top:4px}.k-tr.first::before{top:10px}.k-tr>.note{padding-bottom:4px}
 img{max-width:100%;height:auto;display:block;border:1px solid var(--line)}a{color:inherit;text-decoration-color:var(--dim);text-underline-offset:3px}
-.media{padding:12px 14px;background:var(--fold);border:1px dashed var(--dim);font-size:13px}
+.media{padding:6px 10px;background:var(--fold);border:1px dashed var(--dim);font-size:13px}
 ins,del{padding:1px 0}ins{color:var(--after-ink);text-decoration:none;box-shadow:inset 0 -2px var(--after-ink);-webkit-box-decoration-break:clone;box-decoration-break:clone}del{color:var(--before-ink);text-decoration:line-through 2px}
-.note{font-size:13px;line-height:1.6;margin-top:4px;color:var(--dim)}code{font:12px ui-monospace,Menlo,monospace}
-summary{display:flex;align-items:center;gap:14px;list-style:none;cursor:pointer;-webkit-user-select:none;user-select:none;padding:12px 0 12px 32px;color:var(--dim);font-size:13px}summary::-webkit-details-marker{display:none}summary:hover{color:var(--ink)}summary::after{content:"";flex:1;border-top:1px dashed var(--dim);opacity:.6}
-summary span{display:flex;align-items:center;gap:8px;margin-left:-26px}summary svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8}
+.note{font-size:12px;line-height:1.5;margin-top:2px;color:var(--dim)}code{font:12px ui-monospace,Menlo,monospace}
+summary{display:flex;align-items:center;gap:14px;list-style:none;cursor:pointer;-webkit-user-select:none;user-select:none;padding:3px 0 3px 24px;color:var(--dim);font-size:12px}summary::-webkit-details-marker{display:none}summary:hover{color:var(--ink)}summary::after{content:"";flex:1;border-top:1px dashed var(--dim);opacity:.6}
+details:first-child>summary{padding-top:8px}summary span{display:flex;align-items:center;gap:6px;margin-left:-20px}summary svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8}
 /* Only the column where the mouse last went down can be selected. data-column keeps it so after the release,
    or the other column would be colored too until the script has read the selection. Delaying it with a
    transition does not work in WebKit. */
@@ -104,7 +109,7 @@ summary span{display:flex;align-items:center;gap:8px;margin-left:-26px}summary s
 details[open] .closed,details:not([open]) .opened{display:none}
 ::highlight(comment){background-color:var(--comment)}.noted{outline:5px solid var(--comment)}
 .hit{position:relative}.hit::after{content:"";position:absolute;inset:0;border:2px solid var(--ink);pointer-events:none}
-@media(max-width:640px){.row{grid-template-columns:1fr}.half{padding-inline:26px 5px}.half+.half{border-left:0}.old::before,.now::before,.check::before{left:2px}.void,.same .half:first-child:not(:last-child){display:none}}
+@media(max-width:640px){.row{grid-template-columns:1fr}.half{padding-inline:24px 5px}.half+.half{border-left:0}.old::before,.now::before,.check::before{left:2px}.void,.same .half:first-child:not(:last-child){display:none}}
 /* Articles set text colors for a white page, which would vanish on a dark one. */
 :root[data-theme=dark] .half :is([style],[color],[bgcolor]){color:inherit!important;background-color:transparent!important}
 `;
@@ -418,7 +423,7 @@ const setup=el=>{
     if(folded)folded.open=true;
     fit();
     mark(row);
-    const r=row.getBoundingClientRect(),hidden=$('.cols',el)[0].getBoundingClientRect().height+$('.bar')[0].offsetHeight;
+    const r=row.getBoundingClientRect(),cols=$('.cols',el)[0],hidden=cols.offsetHeight+parseFloat(getComputedStyle(cols).top);
     scrollTo({top:scrollY+frame.getBoundingClientRect().top+r.top-hidden-Math.max(16,(innerHeight-hidden-r.height)/2)});
   };
   const go=n=>{

@@ -527,6 +527,8 @@ describe(name, () => {
     await page.setViewportSize({ width: 1280, height: 720 });
     await expect.poll(columns).toEqual([2, 2]);
     await page.locator('#comment-list').click();
+    await expect.poll(columns).toEqual([2, 2]);
+    await page.setViewportSize({ width: 1200, height: 720 });
     await expect.poll(columns).toEqual([1, 1]);
     await page.locator('#comment-list').click();
     await page.setViewportSize({ width: 690, height: 720 });
@@ -562,13 +564,46 @@ describe(name, () => {
     expect(await gaps('last')).toEqual(['joined', 'apart', 'joined']);
   });
 
+  it('keeps the buttons for the next change under the pointer, also with warnings', async () => {
+    const body = path.join(workspace, 'en.html');
+    await writeFile(body, BODY.replace(`<p>${SECOND}</p>`, '').replace('<p>終わり。</p>', ''));
+    const languages = await articles.previewLanguages(
+      100,
+      ['en-us', 'th'].map((locale) => ({ locale, title: 'Title', bodyPath: body })),
+    );
+    await page.setViewportSize({ width: 1280, height: 300 });
+    const change = await edit('追加。', '変えた終わり。');
+    for (const url of [change.previewUrl!, languages.previewUrl!]) {
+      await page.goto(url, { waitUntil: 'commit' });
+      await ready();
+      const next = page.locator('.next:visible');
+      const places = new Set<string>();
+      const scrolled = new Set<number>();
+      const stops = await page.locator('.change:visible').count();
+      expect(stops).toBeGreaterThan(1);
+      for (let i = 0; i <= stops; i++) {
+        const fixed = ['h1', '.next', '.cols'].map((part) =>
+          page.locator(`${part}:visible`).boundingBox(),
+        );
+        places.add(JSON.stringify(await Promise.all(fixed)));
+        await next.click();
+        scrolled.add(await page.evaluate(() => Math.round(scrollY)));
+      }
+      expect([...places]).toHaveLength(1);
+      expect(scrolled.size).toBeGreaterThan(1);
+    }
+    expect(await page.locator('.warns:visible').count()).toBe(1);
+  });
+
   it('keeps the title and the buttons in place while scrolling', async () => {
     const box = async (selector: string) => (await page.locator(selector).first().boundingBox())!;
     const bar = await box('.bar');
     expect(bar.y).toBe(0);
     await page.setViewportSize({ width: 1440, height: 400 });
+    const next = await box('.next');
     await page.evaluate(() => scrollTo(0, 400));
     expect(await box('.bar')).toEqual(bar);
+    expect(await box('.next')).toEqual(next);
     expect((await box('.cols')).y).toBeCloseTo(bar.height, 0);
     expect((await box('.side')).y).toBeCloseTo(bar.height, 0);
 
