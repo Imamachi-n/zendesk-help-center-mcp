@@ -63,6 +63,10 @@ export class Workspace {
     return change === undefined || body === undefined ? undefined : { change, body };
   }
 
+  readPreview(changeId: string) {
+    return readIfExists(path.join(this.changeDir(changeId), 'preview.html'));
+  }
+
   async readResult(changeId: string) {
     return (await readIfExists(path.join(this.changeDir(changeId), 'result.txt')))?.trim();
   }

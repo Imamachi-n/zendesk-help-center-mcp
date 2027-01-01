@@ -55,7 +55,7 @@ export function renderPreviewPage(page: PreviewPage): string {
 
   return `<!doctype html>
 <html lang="ja"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${CSP}">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(page.title)} の変更</title><style>${PAGE_CSS}</style></head>
+<meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,"><title>${esc(page.title)} の変更</title><style>${PAGE_CSS}</style></head>
 <body>
 <header class="top"><h1>${esc(page.title)}</h1><div class="facts">
 <span class="tag">${KIND_LABELS[page.kind]}</span>${page.articleId === null ? '' : `<span>記事 ${page.articleId}</span>`}<span>${esc(page.locale)}</span><span>${total} か所の変更</span>

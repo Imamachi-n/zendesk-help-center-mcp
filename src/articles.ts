@@ -5,6 +5,7 @@ import { alignBlocks, diffLines, toBlocks } from './diff.js';
 import { findWarnings, headings, images, links, removedFrom } from './html.js';
 import { readImage } from './images.js';
 import { renderPreviewPage, type ChangeKind } from './preview-page.js';
+import { PreviewServer } from './preview-server.js';
 import { sha256, Workspace } from './workspace.js';
 import type { DraftContent, Section, Translation, ZendeskClient } from './zendesk.js';
 
@@ -53,11 +54,13 @@ export class Articles {
   readonly #zendesk: ZendeskClient;
   readonly #workspace: Workspace;
   readonly #baseUrl: string;
+  readonly #previews: PreviewServer;
 
   constructor(config: Config, zendesk: ZendeskClient) {
     this.#config = config;
     this.#zendesk = zendesk;
     this.#workspace = new Workspace(config.workspace);
+    this.#previews = new PreviewServer((id) => this.#workspace.readPreview(id));
     this.#baseUrl = `https://${config.subdomain}.zendesk.com/`;
   }
 
@@ -436,6 +439,7 @@ export class Articles {
     });
     return {
       changeId,
+      previewUrl: await this.#previews.link(changeId),
       kind,
       canSaveAsDraft: kind !== 'update_published',
       title: { before: change.baseTitle, after: after.title },

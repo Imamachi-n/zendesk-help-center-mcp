@@ -161,6 +161,9 @@ describe('preview_change', () => {
       warnings: [],
       diff: ['- 「追加」を押します。', '+ 「招待」を押します。'],
     });
+    expect(await (await fetch(result.previewUrl)).text()).toBe(
+      await readFile(result.previewFile, 'utf8'),
+    );
     const after = path.join(path.dirname(result.previewFile), 'after.html');
     expect(await readFile(after, 'utf8')).toBe(await readFile(path.join(workspace, file), 'utf8'));
   });
