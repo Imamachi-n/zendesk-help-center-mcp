@@ -79,7 +79,7 @@ img{max-width:100%;height:auto;display:block;border:1px solid var(--line);border
 .media{padding:12px 14px;background:var(--fold);border:1px dashed var(--dim);border-radius:4px;font-size:13px}
 ins,del{color:var(--ink);text-decoration:none;border-radius:3px;padding:1px 2px}ins{background:var(--after-mark)}del{background:var(--before-mark)}
 .note{font-size:13px;line-height:1.6;margin-top:4px;color:var(--dim)}code{font:12px ui-monospace,Menlo,monospace}
-summary{list-style:none;cursor:pointer;background:var(--fold);color:var(--fold-ink);font-size:13px;padding:8px 24px 8px 38px;border-bottom:1px solid var(--line)}summary::-webkit-details-marker{display:none}summary:hover{text-decoration:underline}
+summary{list-style:none;cursor:pointer;-webkit-user-select:none;user-select:none;background:var(--fold);color:var(--fold-ink);font-size:13px;padding:8px 24px 8px 38px;border-bottom:1px solid var(--line)}summary::-webkit-details-marker{display:none}summary:hover{text-decoration:underline}
 /* While the mouse is down, only the column where it went down can be selected. */
 :root:has(.half:first-child:active) .half+.half,:root:has(.half+.half:active) .half:first-child:not(:last-child){-webkit-user-select:none;user-select:none}
 details[open] .closed,details:not([open]) .opened{display:none}
@@ -116,8 +116,10 @@ const comments=(()=>{
   // Without the server there is nobody to send to.
   const offline=location.protocol==='file:';
   const list=[],sent=[];
-  let target=null,images=[],busy=false,timer=0;
+  // "opened" is the earlier comment that the box shows, or null for a new one.
+  let target=null,images=[],opened=null,busy=false,timer=0;
   const written=()=>!!(text.value.trim()||images.length);
+  const changed=()=>opened?!sent.includes(opened)&&(text.value.trim()!==opened.text||images.join()!==opened.images.join()):written();
   const highlight=()=>panes.forEach(pane=>{
     const w=pane.frame.contentWindow;
     if(!w||!w.Highlight)return;
@@ -125,7 +127,7 @@ const comments=(()=>{
     w.CSS.highlights.set('comment',new w.Highlight(...ranges));
   });
   const refresh=()=>{
-    const waiting=list.length+(written()?1:0),all=list.length+sent.length;
+    const waiting=list.length+(written()&&!opened?1:0),all=list.length+sent.length;
     one('.add',box).disabled=!written();
     send.disabled=busy;
     send.hidden=!waiting&&!busy;
@@ -142,7 +144,7 @@ const comments=(()=>{
     const b=make('button','','');b.title=b.ariaLabel='画像 '+(i+1)+' を外す';b.append(img);b.onclick=()=>remove(i);
     return b;
   }));
-  const drawImages=()=>{thumbnails(shots,images,i=>{images.splice(i,1);drawImages()});refresh()};
+  const drawImages=()=>{thumbnails(shots,images,sent.includes(opened)?null:i=>{images.splice(i,1);drawImages()});refresh()};
   const item=(c,done)=>{
     const li=document.createElement('li'),t=c.target,pictures=make('div','shots','');
     const place=make('button','place',t?t.section+'：'+(t.selected||t.paragraph):'記事全体');
@@ -152,14 +154,12 @@ const comments=(()=>{
     if(!done){
       const edit=make('button','chip','書き直す'),drop=make('button','chip','消す');
       edit.onclick=()=>{
-        keep();
-        list.splice(list.indexOf(c),1);
         const from=edit.getBoundingClientRect();
+        keep();
         if(t){reveal(t.pane);t.pane.jump(t.row)}
-        open(t,t?rowBox(t.pane,t.pane.frame.contentDocument.getElementById(t.row)):from,c);
-        draw();
+        open(t,!t?from:t.ranges.length?near(t.pane,t.ranges):rowBox(t.pane,t.pane.frame.contentDocument.getElementById(t.row)),c);
       };
-      drop.onclick=()=>{list.splice(list.indexOf(c),1);draw()};
+      drop.onclick=()=>{if(opened===c)close();list.splice(list.indexOf(c),1);draw()};
       li.append(edit,drop);
     }
     return li;
@@ -170,21 +170,28 @@ const comments=(()=>{
     one('.empty',panel).hidden=!!(list.length+sent.length);
     refresh();
   };
-  const close=()=>{box.hidden=true;target=null;images=[];text.value='';shots.replaceChildren();refresh()};
+  const close=()=>{box.hidden=true;target=opened=null;images=[];text.value='';shots.replaceChildren();refresh()};
   // Adds what is being written, so that nothing is lost when another place is chosen.
   const keep=()=>{
-    if(written()){
+    if(opened){
+      if(changed()&&written())Object.assign(opened,{text:text.value.trim(),images});
+    }else if(written()){
       const view=target?target.pane.el.closest('.view'):views.find(v=>!v.hidden);
       list.push({target,text:text.value.trim(),images,locale:view.dataset.locale});
     }
     close();
     draw();
   };
-  const idle=()=>{if(!box.hidden&&!written())close()};
+  const idle=()=>{if(!box.hidden&&!changed())close()};
   // "at" is in window coordinates: below it if there is room, otherwise above.
   const open=(place,at,draft)=>{
-    target=place;images=draft?draft.images:[];text.value=draft?draft.text:'';
-    one('.target',box).textContent=!place?'記事全体へのコメント':place.selected?'選んだ文へのコメント':'この段落へのコメント';
+    const done=sent.includes(draft);
+    target=place;opened=draft||null;images=draft?[...draft.images]:[];text.value=draft?draft.text:'';
+    text.readOnly=done;
+    one('.add',box).hidden=one('.tools label',box).hidden=done;
+    one('.add',box).textContent=draft?'更新':'追加';
+    one('.cancel',box).textContent=draft?'閉じる':'やめる';
+    one('.target',box).textContent=done?'送ったコメント':draft?'書いたコメント':!place?'記事全体へのコメント':place.selected?'選んだ文へのコメント':'この段落へのコメント';
     box.hidden=false;
     drawImages();
     const right=document.documentElement.clientWidth-(panel.hidden?0:panel.offsetWidth),{offsetWidth:w,offsetHeight:h}=box;
@@ -193,6 +200,10 @@ const comments=(()=>{
     box.style.left=scrollX+Math.max(8,Math.min(at.left,right-w-8))+'px';
     box.style.top=scrollY+y+'px';
     text.focus({preventScroll:true});
+  };
+  const near=(pane,ranges,x)=>{
+    const f=pane.frame.getBoundingClientRect(),rects=ranges.flatMap(r=>[...r.getClientRects()]),last=rects[rects.length-1];
+    return {left:f.left+(x===undefined?last.right:x)-24,top:f.top+Math.min(...rects.map(r=>r.top)),bottom:f.top+Math.max(...rects.map(r=>r.bottom))};
   };
   const rowBox=(pane,row)=>{
     const f=pane.frame.getBoundingClientRect(),r=row.getBoundingClientRect();
@@ -206,7 +217,7 @@ const comments=(()=>{
     const paragraph=old+[copy.textContent.trim(),picture?'［画像 '+picture.dataset.src+' '+picture.alt+'］':''].filter(Boolean).join(' ');
     return {pane,row:row.id,section:$('span',section)[0].textContent,paragraph,selected,ranges};
   };
-  const addFiles=files=>[...files].filter(f=>f.type.startsWith('image/')).forEach(f=>{
+  const addFiles=files=>text.readOnly||[...files].filter(f=>f.type.startsWith('image/')).forEach(f=>{
     if(!picker.accept.split(',').includes(f.type)){status.textContent='使える画像は PNG・JPEG・GIF・WebP です。';refresh();return}
     const reader=new FileReader(),into=images;
     reader.onload=()=>{into.push(reader.result);if(into===images)drawImages();else draw()};
@@ -275,10 +286,19 @@ const comments=(()=>{
       pane.mark(row);
       open(describe(pane,row,halves[halves.length-1],'',[]),rowBox(pane,row));
     },
-    /** Opens the box next to the selection, at the mouse if it was made with one. */
+    /** Opens the box next to the selection, at the mouse if it was made with one. A click on a marked text opens its comment. */
     selection(pane,x){
       const d=pane.frame.contentDocument,s=d.getSelection();
-      if(offline||!s||!s.rangeCount||s.isCollapsed)return idle();
+      if(offline||!s||!s.rangeCount)return idle();
+      if(s.isCollapsed){
+        const c=[...sent,...list].findLast(c=>c.target&&c.target.pane===pane&&c.target.ranges.some(r=>r.isPointInRange(s.anchorNode,s.anchorOffset)));
+        if(!c)return idle();
+        keep();
+        pane.mark(null);
+        open(c.target,near(pane,c.target.ranges,x),c);
+        // So that Safari notices the next click on the same place.
+        return s.removeAllRanges();
+      }
       // Firefox makes one range for each part that can be selected.
       const range=s.getRangeAt(0).cloneRange(),end=s.getRangeAt(s.rangeCount-1);
       range.setEnd(end.endContainer,end.endOffset);
@@ -294,11 +314,10 @@ const comments=(()=>{
         return {row,half,part,text:part.toString().trim()};
       }).filter(p=>p.text);
       if(!parts.length)return idle();
-      const f=pane.frame.getBoundingClientRect(),rects=parts.flatMap(p=>[...p.part.getClientRects()]),last=rects[rects.length-1];
-      const at={left:f.left+(x===undefined?last.right:x)-24,top:f.top+Math.min(...rects.map(r=>r.top)),bottom:f.top+Math.max(...rects.map(r=>r.bottom))};
+      const ranges=parts.map(p=>p.part),at=near(pane,ranges,x);
       keep();
       pane.mark(null);
-      open(describe(pane,parts[0].row,parts[0].half,parts.map(p=>p.text).join('\\n'),parts.map(p=>p.part)),at);
+      open(describe(pane,parts[0].row,parts[0].half,parts.map(p=>p.text).join('\\n'),ranges),at);
       // The mark shows what was chosen, and the selection would also cover the other column.
       if(pane.frame.contentWindow.Highlight)s.removeAllRanges();
     },
@@ -337,6 +356,7 @@ const setup=el=>{
     if(heard){
       // Later, because a click on selected text only clears the selection after this event.
       let timer=0;
+      d.addEventListener('mousedown',()=>{clearTimeout(timer);timer=0});
       d.addEventListener('mouseup',e=>{timer=setTimeout(()=>{timer=0;comments.selection(pane,e.clientX)})});
       // Shift is also released after a Shift+click, which the mouse event handles.
       d.addEventListener('keyup',e=>{if(e.key==='Shift'&&!timer&&!d.getSelection().isCollapsed)comments.selection(pane)});
