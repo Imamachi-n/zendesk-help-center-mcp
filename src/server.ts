@@ -22,11 +22,17 @@ const json = (value: unknown): CallToolResult => ({
  * Clients fold away what was said before a tool call, so a link that is not at the very end goes unnoticed.
  * Said in every result, because the server instructions are far back by then.
  */
-const describePreview = (result: { previewUrl: string | undefined; previewFile: string }) =>
-  json({
+function describePreview(
+  result: { previewUrl: string | undefined; previewFile: string },
+  openBrowser: ((url: string) => void) | undefined,
+) {
+  const opened = Boolean(openBrowser && result.previewUrl);
+  if (result.previewUrl) openBrowser?.(result.previewUrl);
+  return json({
     ...result,
-    next: `When the previews are ready, end your reply, with this as its last line, written out in full and not behind other words: ${result.previewUrl ?? result.previewFile} (one line with the title for each, if there are several). Call no tool after it. Say above it that they can comment on the page and then write "コメントを見て" in the chat, or simply answer in the chat.`,
+    next: `${opened ? 'The preview has just been opened in the default browser of the user, so do not open it again, and say so. ' : ''}When the previews are ready, end your reply, with this as its last line, written out in full and not behind other words: ${result.previewUrl ?? result.previewFile} (one line with the title for each, if there are several). Call no tool after it. Say above it that they can comment on the page and then write "コメントを見て" in the chat, or simply answer in the chat.`,
   });
+}
 
 /** The pictures follow the text, so that the model sees them and not only their file names. */
 function describeComments(comments: Comment[]): CallToolResult {
@@ -53,9 +59,13 @@ function describeComments(comments: Comment[]): CallToolResult {
   return { content };
 }
 
-export function createServer(articles: Articles, login?: () => Promise<void>): McpServer {
+export function createServer(
+  articles: Articles,
+  login?: () => Promise<void>,
+  openPreview?: (url: string) => void,
+): McpServer {
   const server = new McpServer(
-    { name: 'zendesk-help-center', version: '0.9.0' },
+    { name: 'zendesk-help-center', version: '0.10.0' },
     {
       instructions: [
         'Reads Zendesk Help Center articles, previews edits and saves them as drafts. It cannot publish.',
@@ -166,6 +176,7 @@ export function createServer(articles: Articles, login?: () => Promise<void>): M
           bodyPath: body_path,
           title,
         }),
+        openPreview,
       ),
   );
 
@@ -208,6 +219,7 @@ export function createServer(articles: Articles, login?: () => Promise<void>): M
             title,
           })),
         ),
+        openPreview,
       ),
   );
 
@@ -247,6 +259,7 @@ export function createServer(articles: Articles, login?: () => Promise<void>): M
           title,
           bodyPath: body_path,
         }),
+        openPreview,
       ),
   );
 

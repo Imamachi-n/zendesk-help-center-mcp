@@ -18,7 +18,7 @@ await client.connect(
   new StdioClientTransport({
     command: process.execPath,
     args: [path.resolve(import.meta.dirname, '../dist/index.js')],
-    env: { ...process.env, ZENDESK_HC_WORKSPACE: workspace },
+    env: { ...process.env, ZENDESK_HC_WORKSPACE: workspace, ZENDESK_HC_OPEN_PREVIEWS: 'off' },
   }),
 );
 

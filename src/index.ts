@@ -46,7 +46,10 @@ function serve() {
   );
   const login = auth && (() => auth.login(openBrowser));
   // stdout carries the protocol, so diagnostics go to stderr.
-  serveStdio(() => createServer(articles, login), { onerror: (error) => console.error(error) });
+  const openPreview = config.openPreviews ? openBrowser : undefined;
+  serveStdio(() => createServer(articles, login, openPreview), {
+    onerror: (error) => console.error(error),
+  });
 }
 
 async function main([command, ...args]: string[]) {

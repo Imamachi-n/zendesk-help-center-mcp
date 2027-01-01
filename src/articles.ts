@@ -81,7 +81,7 @@ const visibleContent = (title: string, html: string, baseUrl: string) => {
 };
 
 export class Articles {
-  readonly #config: Config;
+  readonly #config: Omit<Config, 'openPreviews'>;
   readonly #zendesk: ZendeskClient;
   readonly #workspace: Workspace;
   readonly #baseUrl: string;
@@ -91,7 +91,7 @@ export class Articles {
   readonly #newest = new Map<string, string>();
   readonly #subjects = new Map<string, string>();
 
-  constructor(config: Config, zendesk: ZendeskClient) {
+  constructor(config: Omit<Config, 'openPreviews'>, zendesk: ZendeskClient) {
     this.#config = config;
     this.#zendesk = zendesk;
     this.#workspace = new Workspace(config.workspace);

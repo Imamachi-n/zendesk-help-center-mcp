@@ -17,6 +17,7 @@ let workspace: string;
 let client: Client;
 let token: string | undefined;
 let logins: number;
+let opened: string[];
 
 beforeEach(async () => {
   zendesk = new FakeZendesk();
@@ -29,13 +30,14 @@ beforeEach(async () => {
     new ZendeskClient('example', { fetch: zendesk.fetch, accessToken: async () => token }),
   );
   logins = 0;
+  opened = [];
   const login = async () => {
     logins++;
     token = 'token';
   };
   const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
   client = new Client({ name: 'test', version: '0' });
-  await createServer(articles, login).connect(serverSide);
+  await createServer(articles, login, (url) => opened.push(url)).connect(serverSide);
   await client.connect(clientSide);
 });
 
@@ -195,7 +197,7 @@ describe('get_comments', () => {
   });
 });
 
-it('tells the client to end its reply with the link of every kind of preview', async () => {
+it('opens every kind of preview, and has the client end its reply with the link', async () => {
   await ok('get_article', { article_id: 100 });
   const body_path = await edit('ja', (html) => `${html}<p>a</p>`);
   const previews = [
@@ -207,7 +209,9 @@ it('tells the client to end its reply with the link of every kind of preview', a
     expect(previewUrl).toMatch(/^http:/);
     expect(next).toContain(previewUrl);
     expect(next).toContain('last line');
+    expect(next).toContain('has just been opened');
   }
+  expect(opened).toEqual(previews.map((p) => p.previewUrl));
 });
 
 describe('get_article', () => {
