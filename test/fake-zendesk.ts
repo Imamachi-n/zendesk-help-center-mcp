@@ -49,8 +49,17 @@ export class FakeZendesk {
     return this.requests.filter((r) => r.method !== 'GET');
   }
 
+  /** Files that reached storage, and every header that was sent there. */
+  readonly stored: { bytes: Uint8Array; headers: Record<string, string> }[] = [];
+  readonly media: string[] = [];
+
   readonly fetch: typeof fetch = async (input, init) => {
     const url = new URL(String(input));
+    if (url.hostname === 'storage.example') {
+      const headers = Object.fromEntries(new Headers(init?.headers));
+      this.stored.push({ bytes: init?.body as Uint8Array, headers });
+      return new Response();
+    }
     const request: FakeRequest = {
       method: init?.method ?? 'GET',
       path: url.pathname.replace('/api/v2/help_center/', '').replace(/\.json$/, ''),
@@ -89,6 +98,23 @@ export class FakeZendesk {
       category_id: 1,
       parent_section_id: id === 20 ? 10 : null,
     });
+    if (path === '/api/v2/guide/medias/upload_url') {
+      return Response.json({
+        upload_url: {
+          url: 'https://storage.example/signed',
+          asset_upload_id: 'asset',
+          headers: JSON.stringify({
+            'Content-Type': body.content_type,
+            'X-Amz-Server-Side-Encryption': 'AES256',
+          }),
+        },
+      });
+    }
+    if (path === '/api/v2/guide/medias') {
+      this.media.push(body.filename);
+      const key = `KEY${this.media.length}`;
+      return Response.json({ media: { id: key, url: `/guide-media/${key}` } });
+    }
     const notFound = () => Response.json({ error: 'RecordNotFound' }, { status: 404 });
     if (method !== 'GET' && !token) return Response.json({}, { status: 401 });
 
@@ -99,7 +125,9 @@ export class FakeZendesk {
         t.body = sent.body
           .trim()
           .replaceAll('href="/', 'href="https://example.zendesk.com/')
-          .replaceAll('<li>', '\n<li>');
+          .replaceAll('<li>', '\n<li>')
+          // Every article gets its own copies of the pictures it uses.
+          .replaceAll(/src="[^"]*"/g, 'src="https://example.zendesk.com/hc/article_attachments/9"');
       }
       if (sent.draft !== undefined) t.draft = this.ignoresDraft ? false : sent.draft;
       return t;

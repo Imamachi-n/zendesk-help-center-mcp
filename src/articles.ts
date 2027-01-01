@@ -3,6 +3,7 @@ import * as z from 'zod/v4';
 import type { Config } from './config.js';
 import { alignBlocks, diffLines, toBlocks } from './diff.js';
 import { findWarnings, headings, images, links, removedFrom } from './html.js';
+import { readImage } from './images.js';
 import { renderPreviewPage, type ChangeKind } from './preview-page.js';
 import { sha256, Workspace } from './workspace.js';
 import type { DraftContent, Section, Translation, ZendeskClient } from './zendesk.js';
@@ -35,14 +36,16 @@ type Change = z.infer<typeof Change>;
 // Derived from the content, so an approval cannot carry over to text edited after the preview.
 const changeIdOf = (change: Change) => `chg_${sha256(JSON.stringify(change)).slice(0, 24)}`;
 
-/** What a reader gets, ignoring how Zendesk reformats the HTML it stores. */
+/**
+ * What a reader gets, ignoring how Zendesk reformats the HTML it stores. Pictures are compared by description
+ * only, because Zendesk gives every article its own copies under new URLs.
+ */
 const visibleContent = (title: string, html: string, baseUrl: string) => {
   const absolute = (url: string) => (URL.canParse(url, baseUrl) ? new URL(url, baseUrl).href : url);
-  return toBlocks(title, html).map((b) =>
-    [b.kind, b.text.replace(/\s+/g, ' '), ...b.links.map(absolute), b.src && absolute(b.src)].join(
-      ' ',
-    ),
-  );
+  return toBlocks(title, html).map((b) => {
+    const source = b.src && b.kind !== 'img' ? absolute(b.src) : '';
+    return [b.kind, b.text.replace(/\s+/g, ' '), ...b.links.map(absolute), source].join(' ').trim();
+  });
 };
 
 export class Articles {
@@ -198,6 +201,33 @@ export class Articles {
     });
   }
 
+  /** Uploads each picture once: there is no tool to remove one, so a retry must not leave a second copy. */
+  async uploadImage(imagePath: string) {
+    const bytes = await this.#workspace.readInside(imagePath);
+    const name = path.basename(imagePath);
+    const image = readImage(bytes, name);
+    const known = await this.#workspace.findUpload(bytes);
+    const url =
+      known?.url ??
+      (await this.#zendesk.uploadImage({
+        bytes,
+        contentType: image.contentType,
+        filename: `${path.parse(name).name}.${image.extension}`,
+      }));
+    const { contentType, width, height } = image;
+    if (!known) {
+      const upload = { url, contentType, width, height };
+      await this.#workspace.rememberUpload(bytes, upload, image.extension);
+    }
+    return {
+      url,
+      width,
+      height,
+      alreadyUploaded: known !== undefined,
+      html: `<figure class="wysiwyg-image"><img src="${url}" alt="" width="${width}" height="${height}"></figure>`,
+    };
+  }
+
   /** Saves exactly what was previewed under this id, and never anything a reader can see. */
   async saveDraft(changeId: string) {
     const { change, body } = await this.#loadChange(changeId);
@@ -324,7 +354,7 @@ export class Articles {
   }
 
   async #readBody(bodyPath: string): Promise<string> {
-    const body = await this.#workspace.readInside(bodyPath);
+    const body = (await this.#workspace.readInside(bodyPath)).toString('utf8');
     if (!body.trim()) throw new Error(`${bodyPath} is empty`);
     return body;
   }
@@ -379,6 +409,13 @@ export class Articles {
       bodySha256: sha256(after.body),
     };
     const changeId = changeIdOf(change);
+    const used = new Set([...images(oldBody), ...images(after.body)]);
+    const uploads = (await this.#workspace.uploads()).filter((u) => used.has(u.url));
+    const pictures = new Map<string, string>();
+    for (const upload of uploads) {
+      const data = (await this.#workspace.readUpload(upload)).toString('base64');
+      pictures.set(upload.url, `data:${upload.contentType};base64,${data}`);
+    }
     const dir = this.#workspace.changeDir(changeId);
     await this.#workspace.write(dir, {
       'change.json': `${JSON.stringify(change, null, 2)}\n`,
@@ -394,6 +431,7 @@ export class Articles {
         baseUrl: this.#baseUrl,
         rows,
         warnings,
+        pictures,
       }),
     });
     return {

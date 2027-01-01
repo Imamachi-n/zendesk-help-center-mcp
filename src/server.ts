@@ -19,12 +19,13 @@ const json = (value: unknown): CallToolResult => ({
 
 export function createServer(articles: Articles): McpServer {
   const server = new McpServer(
-    { name: 'zendesk-help-center', version: '0.2.0' },
+    { name: 'zendesk-help-center', version: '0.3.0' },
     {
       instructions: [
         'Reads Zendesk Help Center articles, previews edits and saves them as drafts. It cannot publish.',
         'To edit: get_article, copy current.html to new.html beside it, edit new.html, then preview_change.',
         'To write a new article: list_sections, write an HTML file in the workspace, then preview_new_article.',
+        'To add a picture: put the file in the workspace, get approval, upload_image, then use the returned html with an alt text.',
         'Before save_draft, show the user the warnings and the preview file and get their approval.',
         'A published translation cannot be saved through the API: give the user the steps save_draft returns.',
         'Never edit current.html. Keep heading ids, image URLs and embeds unless asked to change them.',
@@ -148,6 +149,28 @@ export function createServer(articles: Articles): McpServer {
           bodyPath: body_path,
         }),
       ),
+  );
+
+  server.registerTool(
+    'upload_image',
+    {
+      title: 'Upload image to Zendesk',
+      description:
+        'Upload a PNG, JPEG, GIF or WebP file from the workspace to the Zendesk media library and return its URL and an HTML snippet for an article body. Readers cannot see it until an article that uses it is published. Call it only after the user has approved this picture: no tool here can remove it, and it must not show personal or confidential information. The same picture is only uploaded once.',
+      inputSchema: z.object({
+        image_path: z
+          .string()
+          .min(1)
+          .describe('Image file inside the workspace; absolute, or relative to the workspace'),
+      }),
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: true,
+      },
+    },
+    async ({ image_path }) => json(await articles.uploadImage(image_path)),
   );
 
   server.registerTool(

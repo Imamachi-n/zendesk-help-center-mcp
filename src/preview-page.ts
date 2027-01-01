@@ -28,6 +28,8 @@ export interface PreviewPage {
   baseUrl: string;
   rows: Row[];
   warnings: string[];
+  /** Uploaded pictures as data URLs, by the URL an article uses. Their own URLs need a login. */
+  pictures: Map<string, string>;
 }
 
 // Only this page's own script may run, even if article HTML ever slipped through the escaping.
@@ -126,7 +128,7 @@ function renderFrame(page: PreviewPage, isNew: boolean): string {
     ];
     const note = notes.length ? `<div class="note">${notes.join('<br>')}</div>` : '';
     const color = row.type === 'same' ? '' : side === 'before' ? ' old' : ' now';
-    return `<div class="half k-${b.kind}${color}">${renderBlock(b, marked)}${note}</div>`;
+    return `<div class="half k-${b.kind}${color}">${renderBlock(b, marked, page.pictures)}${note}</div>`;
   };
   const body = foldUnchanged(page.rows).map((group) => {
     const rows = group.rows.map(
@@ -142,7 +144,7 @@ function renderFrame(page: PreviewPage, isNew: boolean): string {
   return `<iframe title="変更前と変更後の記事" sandbox="allow-same-origin" srcdoc="${esc(doc)}"></iframe>`;
 }
 
-function renderBlock(b: Block, html: string): string {
+function renderBlock(b: Block, html: string, pictures: Map<string, string>): string {
   switch (b.kind) {
     case 'title':
       return `<div class="title">${html}</div>`;
@@ -153,7 +155,7 @@ function renderBlock(b: Block, html: string): string {
       return `<div class="tr">${html.replaceAll('\u2002', '')}</div>`;
     case 'img':
       return isPublicImage(b.src)
-        ? `<img src="${esc(b.src)}" alt="${esc(b.text)}">`
+        ? `<img src="${esc(pictures.get(b.src) ?? b.src)}" alt="${esc(b.text)}">`
         : `<div class="media">アップロードしていない画像: ${esc(b.src)}</div>`;
     case 'embed':
       return `<div class="media">動画などの埋め込み: ${esc(b.src)}</div>`;

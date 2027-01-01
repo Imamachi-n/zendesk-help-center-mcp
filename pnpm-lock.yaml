@@ -17,6 +17,9 @@ importers:
       diff:
         specifier: ^10.0.1
         version: 10.0.1
+      image-size:
+        specifier: ^2.4.0
+        version: 2.4.0
       node-html-parser:
         specifier: ^9.1.0
         version: 9.1.0
@@ -619,6 +622,11 @@ packages:
     resolution: {integrity: sha512-5xoDfX+fL7faATnagmWPpbFtwh/R77WmMMqqHGS65C3vvB0YHrgF+B1YmZ3441tMj5n63k0212XNoJwzlhffQw==}
     engines: {node: ^8.16.0 || ^10.6.0 || >=11.0.0}
     os: [darwin]
+
+  image-size@2.4.0:
+    resolution: {integrity: sha512-eGePLgMFrKqI7uDdbn961p+yrb1UbpU2pB/918H+FEhUc9Vtsh59x7hfBN+oa0rpxeTo3tiNOmR5O47AWbWwTw==}
+    engines: {node: '>=22'}
+    hasBin: true
 
   isexe@2.0.0:
     resolution: {integrity: sha512-RHxMLp9lnKHGHRng9QFhRCMbYAcVpn69smSGcq3f36xjgVVWThj4qqLbTLlq7Ssj8B+fIQ1EuCEGI2lKsyQeIw==}
@@ -1250,6 +1258,8 @@ snapshots:
 
   fsevents@2.3.3:
     optional: true
+
+  image-size@2.4.0: {}
 
   isexe@2.0.0: {}
 

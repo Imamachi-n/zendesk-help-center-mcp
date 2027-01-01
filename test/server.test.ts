@@ -64,7 +64,8 @@ const preview = (body_path: string, extra: Record<string, unknown> = {}) => ({
 
 // Holds for every test in this file, whatever it does.
 afterEach(() => {
-  for (const { body } of zendesk.writes) {
+  for (const { path: p, body } of zendesk.writes) {
+    if (p.startsWith('/api/v2/guide/medias')) continue;
     expect((body.article ?? body.translation).draft).toBe(true);
   }
 });
@@ -79,6 +80,7 @@ it('offers no tool to publish, unpublish, archive or delete', async () => {
     'preview_new_article',
     'save_draft',
     'search_articles',
+    'upload_image',
   ]);
 });
 
@@ -411,4 +413,78 @@ it('list_sections shows where each section sits', async () => {
     { id: 20, path: '使い方 > 節10 > 節20' },
     { id: 10, path: '使い方 > 節10' },
   ]);
+});
+
+describe('upload_image', () => {
+  // 1x1 pixel PNG
+  const png = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+    'base64',
+  );
+  const put = (name: string, data: Buffer | string) => writeFile(path.join(workspace, name), data);
+  beforeEach(() => {
+    token = 'token';
+  });
+
+  it('stores the file and returns what to put in the article', async () => {
+    await put('画面 1.png', png);
+    const result = await ok('upload_image', { image_path: '画面 1.png' });
+    expect(result).toMatchObject({ url: '/guide-media/KEY1', width: 1, height: 1 });
+    expect(result.html).toContain('src="/guide-media/KEY1"');
+    expect(Buffer.from(zendesk.stored[0]!.bytes)).toEqual(png);
+    expect(zendesk.media).toEqual(['画面 1.png']);
+  });
+
+  it('never sends the login to the storage outside Zendesk', async () => {
+    await put('a.png', png);
+    await ok('upload_image', { image_path: 'a.png' });
+    expect(zendesk.stored[0]!.headers).toMatchObject({ 'content-type': 'image/png' });
+    expect(zendesk.stored[0]!.headers).not.toHaveProperty('authorization');
+    expect(JSON.stringify(zendesk.stored[0]!.headers)).not.toContain('token');
+  });
+
+  it('uploads the same picture only once, whatever it is called', async () => {
+    await put('a.png', png);
+    await put('b.png', png);
+    await ok('upload_image', { image_path: 'a.png' });
+    const again = await ok('upload_image', { image_path: 'b.png' });
+    expect(again).toMatchObject({ url: '/guide-media/KEY1', alreadyUploaded: true });
+    expect(zendesk.media).toHaveLength(1);
+  });
+
+  it.each([
+    ['a file that only claims to be a picture', 'secret.png', 'password=hunter2'],
+    ['an SVG, which can contain scripts', 'a.svg', '<svg width="1" height="1"></svg>'],
+  ])('refuses %s', async (_what, name, data) => {
+    await put(name, data);
+    expect(await fails('upload_image', { image_path: name })).toContain('is not a PNG');
+    expect(zendesk.writes).toEqual([]);
+  });
+
+  it('refuses files outside the workspace, and uploads without a login', async () => {
+    await writeFile(path.join(path.dirname(workspace), 'out.png'), png);
+    expect(await fails('upload_image', { image_path: '../out.png' })).toContain('outside');
+    token = undefined;
+    await put('a.png', png);
+    expect(await fails('upload_image', { image_path: 'a.png' })).toContain('needs a Zendesk login');
+    expect(zendesk.writes).toEqual([]);
+  });
+
+  it('shows the picture in the preview and keeps it through saving', async () => {
+    await put('a.png', png);
+    const { html } = await ok('upload_image', { image_path: 'a.png' });
+    await put('article.html', `<p>説明</p>${html}`);
+    const change = await ok('preview_new_article', {
+      section_id: 20,
+      locale: 'ja',
+      title: '新しい記事',
+      body_path: 'article.html',
+    });
+    expect(change.warnings).toEqual([]);
+    expect(await readFile(change.previewFile, 'utf8')).toContain(
+      `data:image/png;base64,${png.toString('base64')}`,
+    );
+    const saved = await ok('save_draft', { change_id: change.changeId });
+    expect(saved.changedByZendesk).toBeUndefined();
+  });
 });

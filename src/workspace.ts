@@ -2,7 +2,16 @@ import { createHash } from 'node:crypto';
 import { mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
-export const sha256 = (text: string) => createHash('sha256').update(text, 'utf8').digest('hex');
+export const sha256 = (data: string | Buffer) => createHash('sha256').update(data).digest('hex');
+
+export interface Upload {
+  url: string;
+  contentType: string;
+  width: number;
+  height: number;
+  /** Name of the copy, which starts with the hash of the picture. */
+  file: string;
+}
 
 export interface Snapshot {
   title: string;
@@ -59,7 +68,7 @@ export class Workspace {
   }
 
   /** Confined to the workspace so that article text can never talk a model into publishing another local file. */
-  async readInside(file: string): Promise<string> {
+  async readInside(file: string): Promise<Buffer> {
     const resolved = path.resolve(this.root, file);
     let real: string;
     let root: string;
@@ -72,7 +81,31 @@ export class Workspace {
     if (!relative || relative.split(path.sep)[0] === '..' || path.isAbsolute(relative)) {
       throw new Error(`${resolved} is outside the workspace ${root}`);
     }
-    return readFile(real, 'utf8');
+    return readFile(real);
+  }
+
+  /** Keeps a copy of an uploaded picture, because its URL only works for people logged in to Zendesk. */
+  async rememberUpload(bytes: Buffer, upload: Omit<Upload, 'file'>, extension: string) {
+    const file = `${sha256(bytes)}.${extension}`;
+    const dir = path.join(this.root, 'uploads');
+    await mkdir(dir, { recursive: true });
+    await writeFile(path.join(dir, file), bytes);
+    const index = [...(await this.uploads()), { ...upload, file }];
+    await this.write(dir, { 'index.json': `${JSON.stringify(index, null, 2)}\n` });
+  }
+
+  async uploads(): Promise<Upload[]> {
+    const text = await readIfExists(path.join(this.root, 'uploads', 'index.json'));
+    return text === undefined ? [] : (JSON.parse(text) as Upload[]);
+  }
+
+  async findUpload(bytes: Buffer) {
+    const hash = sha256(bytes);
+    return (await this.uploads()).find((u) => u.file.startsWith(`${hash}.`));
+  }
+
+  readUpload(upload: Upload): Promise<Buffer> {
+    return readFile(path.join(this.root, 'uploads', path.basename(upload.file)));
   }
 }
 

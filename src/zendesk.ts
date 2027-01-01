@@ -45,7 +45,28 @@ export class ZendeskError extends Error {
   override readonly name = 'ZendeskError';
 }
 
+const UploadTarget = z.object({
+  upload_url: z.object({
+    url: z.url({ protocol: /^https$/ }),
+    asset_upload_id: z.string(),
+    // JSON inside a string, although one of the examples in the reference shows a separate object.
+    headers: z
+      .string()
+      .transform((text, context) => {
+        try {
+          return JSON.parse(text) as unknown;
+        } catch {
+          context.addIssue('not JSON');
+          return z.NEVER;
+        }
+      })
+      .pipe(z.record(z.string(), z.string())),
+  }),
+});
+const Media = z.object({ id: z.string(), url: z.string().startsWith('/guide-media/') });
+
 const MAX_PAGES = 20;
+const UPLOAD_TIMEOUT_MS = 120_000;
 
 export interface DraftContent {
   title: string;
@@ -65,14 +86,15 @@ interface ClientOptions {
 /**
  * Can read everything the user can, but can only write drafts. Zendesk has no API for staging an edit to a
  * published translation: a write either changes the live page or takes it offline. So those are refused here.
+ * It can also add pictures to the media library, which only staff can see until an article uses them.
  */
 export class ZendeskClient {
-  readonly #base: string;
+  readonly #api: string;
   readonly #fetch: typeof fetch;
   readonly #accessToken: () => Promise<string | undefined>;
 
   constructor(subdomain: string, options: ClientOptions = {}) {
-    this.#base = `https://${subdomain}.zendesk.com/api/v2/help_center`;
+    this.#api = `https://${subdomain}.zendesk.com/api/v2`;
     this.#fetch = options.fetch ?? fetch;
     this.#accessToken = options.accessToken ?? (async () => undefined);
   }
@@ -205,6 +227,42 @@ export class ZendeskClient {
     return this.#request(method, path, schema, { body: JSON.stringify(payload) });
   }
 
+  /** Adds a picture to the media library and returns the URL to use in an article body. */
+  async uploadImage(image: {
+    bytes: Buffer;
+    contentType: string;
+    filename: string;
+  }): Promise<string> {
+    if (!(await this.#accessToken())) {
+      throw new LoginRequired('Uploading images needs a Zendesk login.');
+    }
+    const post = <T>(path: string, body: unknown, schema: z.ZodType<T>) =>
+      this.#request('POST', path, schema, { body: JSON.stringify(body), root: 'guide' });
+
+    const target = await post(
+      '/medias/upload_url',
+      { content_type: image.contentType, file_size: image.bytes.length },
+      UploadTarget,
+    );
+    // Goes to storage outside Zendesk. The URL is already signed, so the login must not be sent along.
+    const response = await this.#fetch(target.upload_url.url, {
+      method: 'PUT',
+      headers: target.upload_url.headers,
+      body: new Uint8Array(image.bytes),
+      redirect: 'error',
+      signal: AbortSignal.timeout(UPLOAD_TIMEOUT_MS),
+    });
+    if (!response.ok) {
+      throw new ZendeskError(`Storing the image failed with HTTP ${response.status}`);
+    }
+    const { media } = await post(
+      '/medias',
+      { asset_upload_id: target.upload_url.asset_upload_id, filename: image.filename },
+      z.object({ media: Media }),
+    );
+    return media.url;
+  }
+
   async #getAll<T>(path: string, key: string, item: z.ZodType<T>): Promise<T[]> {
     const all: T[] = [];
     for (let page = 1; page <= MAX_PAGES; page++) {
@@ -230,9 +288,13 @@ export class ZendeskClient {
     method: 'GET' | 'POST' | 'PUT',
     path: string,
     schema: z.ZodType<T>,
-    options: { query?: Record<string, string | undefined>; body?: string },
+    options: {
+      query?: Record<string, string | undefined>;
+      body?: string;
+      root?: 'guide';
+    },
   ): Promise<T> {
-    const url = new URL(this.#base + path);
+    const url = new URL(`${this.#api}/${options.root ?? 'help_center'}${path}`);
     for (const [key, value] of Object.entries(options.query ?? {})) {
       if (value !== undefined) url.searchParams.set(key, value);
     }
