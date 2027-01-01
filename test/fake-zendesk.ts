@@ -92,14 +92,14 @@ export class FakeZendesk {
     const notFound = () => Response.json({ error: 'RecordNotFound' }, { status: 404 });
     if (method !== 'GET' && !token) return Response.json({}, { status: 401 });
 
-    // The real API makes links absolute and adds ids when it stores a body.
+    // The real API makes links absolute and reformats lists when it stores a body.
     const store = (t: FakeTranslation, sent: any) => {
       if (sent.title !== undefined) t.title = sent.title;
       if (sent.body !== undefined) {
         t.body = sent.body
           .trim()
           .replaceAll('href="/', 'href="https://example.zendesk.com/')
-          .replaceAll('<h2>', '<h2 id="h_generated">');
+          .replaceAll('<li>', '\n<li>');
       }
       if (sent.draft !== undefined) t.draft = this.ignoresDraft ? false : sent.draft;
       return t;

@@ -35,7 +35,7 @@ type Change = z.infer<typeof Change>;
 // Derived from the content, so an approval cannot carry over to text edited after the preview.
 const changeIdOf = (change: Change) => `chg_${sha256(JSON.stringify(change)).slice(0, 24)}`;
 
-/** What a reader gets, ignoring ids and attributes that Zendesk adds when it stores an article. */
+/** What a reader gets, ignoring how Zendesk reformats the HTML it stores. */
 const visibleContent = (title: string, html: string, baseUrl: string) => {
   const absolute = (url: string) => (URL.canParse(url, baseUrl) ? new URL(url, baseUrl).href : url);
   return toBlocks(title, html).map((b) =>
