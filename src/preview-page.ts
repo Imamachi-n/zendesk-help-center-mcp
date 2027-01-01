@@ -30,6 +30,8 @@ export interface PreviewView {
   body: string;
   rows: Row[];
   warnings: string[];
+  /** What Zendesk has now: this translation, or the source of a new one. */
+  original: { locale: string; draft: boolean } | undefined;
   /** The article in its source language next to this translation. */
   source: { locale: string; pairs: Pair[] } | undefined;
 }
@@ -77,7 +79,7 @@ export function renderPreviewPage(page: PreviewPage): string {
 <meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,"><title>${title} の変更</title><style>${PAGE_CSS}</style></head>
 <body>
 <header class="bar">${several ? `<div class="tabs" role="tablist" aria-label="言語">${tabs.join('')}</div>` : `<h1 title="${title}">${title}</h1>`}
-<div class="actions">${pasteable ? `<button class="chip main copy">${ICONS.copy}<span>Zendesk 用にコピー</span></button>` : ''}<button class="chip" id="comment-list" aria-label="コメント一覧">${ICONS.comment}<span>コメント一覧</span><em></em></button><button id="theme">${ICONS.moon}${ICONS.sun}</button></div>
+<div class="actions">${pasteable ? `<button class="chip main copy">${ICONS.copy}<span>Zendesk 用にコピー</span></button>` : ''}<button class="chip" id="comment-list" aria-label="コメント一覧">${ICONS.comment}<span>コメント一覧</span><em></em></button><button class="chip" id="theme">${ICONS.moon}${ICONS.sun}</button></div>
 ${pasteable ? page.views.map((view) => renderPasteSteps(page, view)).join('\n') : ''}</header>
 ${page.views.map((view) => renderView(page, view, several)).join('\n')}
 ${COMMENTS}
@@ -94,6 +96,9 @@ const ICONS = {
   comment: icon(
     '<path d="M4 4h16a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1h-8l-5 4v-4H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z"/>',
   ),
+  external: icon(
+    '<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
+  ),
   moon: icon('<path d="M20.5 14.5A8.5 8.5 0 1 1 9.5 3.5a7 7 0 0 0 11 11z"/>', 'moon'),
   sun: icon(
     '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
@@ -109,9 +114,23 @@ const COMMENTS = `<aside id="comments" aria-label="コメント一覧" hidden>
 <div class="tools"><label class="chip">画像<input type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple></label><button class="chip cancel">やめる</button><button class="chip main add" title="⌘ / Ctrl + Enter">追加</button></div></div>
 <div id="send" hidden><p role="status"></p><a class="newer" hidden>直したプレビューを開く</a><button class="send"></button></div>`;
 
+const editorUrl = (page: PreviewPage, locale: string) =>
+  `${page.baseUrl}knowledge/articles/${page.articleId}/${locale}`;
+
+function renderOriginal(page: PreviewPage, { kind, original }: PreviewView): string {
+  if (!original) return '';
+  // Readers have no page for a draft, so it opens in the editor.
+  const url = original.draft
+    ? editorUrl(page, original.locale)
+    : `${page.baseUrl}hc/${original.locale}/articles/${page.articleId}`;
+  const name =
+    kind === 'add_translation' ? '原文の記事' : original.draft ? '元の下書き' : '元の記事';
+  return `<a class="original" href="${esc(url)}" target="_blank" rel="noreferrer" title="${name}を Zendesk で開く">${name} ${page.articleId}${ICONS.external}</a>`;
+}
+
 /** What to do in the Zendesk editor after copying. */
 function renderPasteSteps(page: PreviewPage, view: PreviewView): string {
-  const editor = `${page.baseUrl}knowledge/articles/${page.articleId}/${view.locale}`;
+  const editor = editorUrl(page, view.locale);
   const retitled = view.rows[0]?.type !== 'same';
   const steps = [
     `<a href="${esc(editor)}" target="_blank" rel="noreferrer">編集画面を開く</a>。言語が${languageName(view.locale)}になっていることを確かめる`,
@@ -128,7 +147,7 @@ function renderView(page: PreviewPage, view: PreviewView, several: boolean): str
   const problems = view.source?.pairs.filter((p) => p.problem).length ?? 0;
   const facts = [
     `<span class="tag">${KIND_LABELS[view.kind]}</span>`,
-    page.articleId === null ? '' : `<span>記事 ${page.articleId}</span>`,
+    renderOriginal(page, view),
     `<span>${esc(view.locale)}</span>`,
     isNew(view)
       ? `<span>${view.rows.length} 段落</span>`

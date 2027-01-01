@@ -363,6 +363,29 @@ describe('preview_change', () => {
     expect(page).toContain('追加」を押します。');
   });
 
+  it('links to what Zendesk has now, in the editor if readers cannot open it', async () => {
+    const link = async (file: string, more: Record<string, unknown> = {}) => {
+      const { previewFile } = await ok('preview_change', preview(file, more));
+      const a = parse(await readFile(previewFile, 'utf8')).querySelector('a.original')!;
+      return [a.text, a.getAttribute('href')];
+    };
+    const published = await edit('ja', (html) => `${html}<p>a</p>`);
+    const page = 'https://example.zendesk.com/hc/ja/articles/100';
+    expect(await link(published)).toEqual(['元の記事 100', page]);
+
+    await writeFile(path.join(workspace, 'th.html'), '<p>เพิ่ม</p>');
+    const thai = { locale: 'th', title: 'เชิญ' };
+    expect(await link('th.html', thai)).toEqual(['原文の記事 100', page]);
+
+    token = 'token';
+    zendesk.article.th = { title: 'เชิญ', body: '<p>เดิม</p>', draft: true };
+    await ok('get_article', { article_id: 100, locale: 'th' });
+    expect(await link('th.html', thai)).toEqual([
+      '元の下書き 100',
+      'https://example.zendesk.com/knowledge/articles/100/th',
+    ]);
+  });
+
   it('refuses files outside the workspace, including through a symlink', async () => {
     const secret = path.join(path.dirname(workspace), 'secret.html');
     await writeFile(secret, 'secret');

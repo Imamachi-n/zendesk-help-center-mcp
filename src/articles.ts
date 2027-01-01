@@ -296,6 +296,7 @@ export class Articles {
           locale,
           before: current && { title: current.title, body: current.body ?? '' },
           after,
+          original: current ?? original,
           source:
             source && locale !== article.source_locale
               ? { ...source, locale: article.source_locale }
@@ -322,6 +323,7 @@ export class Articles {
         locale: input.locale,
         before: undefined,
         after: { title: input.title, body },
+        original: undefined,
         source: undefined,
       }),
     );
@@ -548,6 +550,8 @@ export class Articles {
     locale: string;
     before: DraftContent | undefined;
     after: DraftContent;
+    /** What Zendesk has now: this translation, or the source of a new one. */
+    original: { locale: string; draft: boolean } | undefined;
     source: (DraftContent & { locale: string }) | undefined;
   }): Promise<Prepared> {
     const { kind, articleId, locale, before, after, source } = input;
@@ -595,6 +599,7 @@ export class Articles {
       body: after.body,
       rows,
       warnings,
+      original: input.original && { locale: input.original.locale, draft: input.original.draft },
       source: source && pairs && { locale: source.locale, pairs },
     };
     await this.#workspace.write(this.#workspace.changeDir(changeId), {
