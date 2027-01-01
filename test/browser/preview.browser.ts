@@ -91,7 +91,7 @@ describe(name, () => {
       [text, column, edge] as const,
     );
   // Not a drag: Playwright's mouse.move hangs over a frame without scripts while a button is down.
-  async function select(column: number, from = FIRST, to = SECOND) {
+  async function press(column: number, from = FIRST, to = SECOND) {
     const start = await at(from, column, 'start');
     const end = await at(to, column, 'end');
     // WebKit drops clicks for a moment after the page appears or is resized.
@@ -106,6 +106,9 @@ describe(name, () => {
     await page.keyboard.down('Shift');
     await page.mouse.click(end.x, end.y);
     await page.keyboard.up('Shift');
+  }
+  async function select(column: number, from = FIRST, to = SECOND) {
+    await press(column, from, to);
     await page.locator('#write').waitFor();
   }
   const selection = () =>
@@ -140,6 +143,76 @@ describe(name, () => {
     await page.locator('#send .send').click();
     const [comment] = await articles.waitForComments();
     expect(comment).toMatchObject({ text: '短くして', selected });
+  });
+
+  it.each([
+    ['left', LEFT],
+    ['right', RIGHT],
+  ])('never colors the other column after selecting the %s one', async (_, column) => {
+    // Stops the page between the release and its reaction, which is otherwise too short to see.
+    await page.addInitScript(() => {
+      const { setTimeout: later, clearTimeout: clear, setInterval: every } = window;
+      const held = new Map<number, () => void>();
+      let holding = false;
+      Object.assign(window, {
+        setTimeout: (run: () => void, ms?: number) => {
+          const id = later(() => (holding ? held.set(id, run) : run()), ms) as unknown as number;
+          return id;
+        },
+        clearTimeout: (id: number) => (held.delete(id), clear(id)),
+        setInterval: (run: () => void, ms?: number) => every(() => holding || run(), ms),
+        hold: (on: boolean) => {
+          holding = on;
+          if (!on) held.forEach((run) => run());
+          held.clear();
+        },
+      });
+    });
+    const hold = (on: boolean) =>
+      page.evaluate((on) => (window as unknown as { hold: (on: boolean) => void }).hold(on), on);
+    // Firefox takes no screenshot while a picture is loading.
+    await page.route(
+      (url) => url.hostname === 'example.zendesk.com',
+      (route) => route.abort(),
+    );
+    await page.goto(preview.previewUrl!, { waitUntil: 'commit' });
+    await page.locator('.marks button').first().waitFor();
+    await hold(true);
+    const shot = async (column: number) => {
+      const from = await at(FIRST, column, 'start');
+      const to = await at(SECOND, column, 'end');
+      const clip = { x: from.x, y: from.y - 10, width: 300, height: to.y - from.y + 20 };
+      return (await page.screenshot({ clip })).toString('base64');
+    };
+    /** The share of clearly different pixels. The same picture is not always drawn with the same bytes. */
+    const change = async (column: number, before: string) =>
+      page.evaluate(
+        async (shots) => {
+          const [a, b] = await Promise.all(
+            shots.map(async (shot) => {
+              const bytes = Uint8Array.from(atob(shot), (c) => c.charCodeAt(0));
+              const image = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+              const canvas = new OffscreenCanvas(image.width, image.height).getContext('2d')!;
+              canvas.drawImage(image, 0, 0);
+              return canvas.getImageData(0, 0, image.width, image.height).data;
+            }),
+          );
+          return a!.filter((v, i) => Math.abs(v - b![i]!) > 24).length / a!.length;
+        },
+        [before, await shot(column)],
+      );
+    const other = column === LEFT ? RIGHT : LEFT;
+    const before = { chosen: await shot(column), other: await shot(other) };
+    await press(column);
+    // WebKit may paint the selection a little later.
+    await expect.poll(() => change(column, before.chosen)).toBeGreaterThan(0.1);
+    expect(await change(other, before.other)).toBeLessThan(0.001);
+    await hold(false);
+    await page.locator('#write').waitFor();
+    // The lock must not outlive the next press.
+    await page.keyboard.press('Escape');
+    await select(other);
+    await write('反対の列');
   });
 
   /** Chromium only, because it is the only one that takes raw input. Returns what is selected before the release. */
@@ -231,6 +304,19 @@ describe(name, () => {
     });
     await page.reload({ waitUntil: 'commit' });
     await page.locator('.marks button').first().waitFor();
+    const other = page.frameLocator('iframe').locator('.half:first-child:not(:last-child)').first();
+    const selectable = () =>
+      other.evaluate((half) => {
+        const style = getComputedStyle(half);
+        return (style.userSelect || style.webkitUserSelect) !== 'none';
+      });
+    const held = await at(FIRST, RIGHT, 'start');
+    await page.mouse.move(held.x, held.y);
+    await page.mouse.down();
+    // As long as dragging takes at least, so that the regular check sees it.
+    await page.waitForTimeout(300);
+    await page.mouse.up();
+    expect(await selectable()).toBe(false);
     await select(RIGHT);
     await write('はじめ');
     const marked = await at(SECOND, RIGHT, 'end');

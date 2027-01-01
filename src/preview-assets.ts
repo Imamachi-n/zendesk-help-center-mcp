@@ -80,8 +80,10 @@ img{max-width:100%;height:auto;display:block;border:1px solid var(--line);border
 ins,del{color:var(--ink);text-decoration:none;border-radius:3px;padding:1px 2px}ins{background:var(--after-mark)}del{background:var(--before-mark)}
 .note{font-size:13px;line-height:1.6;margin-top:4px;color:var(--dim)}code{font:12px ui-monospace,Menlo,monospace}
 summary{list-style:none;cursor:pointer;-webkit-user-select:none;user-select:none;background:var(--fold);color:var(--fold-ink);font-size:13px;padding:8px 24px 8px 38px;border-bottom:1px solid var(--line)}summary::-webkit-details-marker{display:none}summary:hover{text-decoration:underline}
-/* While the mouse is down, only the column where it went down can be selected. */
-:root:has(.half:first-child:active) .half+.half,:root:has(.half+.half:active) .half:first-child:not(:last-child){-webkit-user-select:none;user-select:none}
+/* Only the column where the mouse last went down can be selected. data-column keeps it so after the release,
+   or the other column would be colored too until the script has read the selection. */
+:root:has(.half:first-child:active) .half+.half,:root:has(.half+.half:active) .half:first-child:not(:last-child),
+:root[data-column=left]:not(:has(.half:active)) .half+.half,:root[data-column=right]:not(:has(.half:active)) .half:first-child:not(:last-child){-webkit-user-select:none;user-select:none}
 details[open] .closed,details:not([open]) .opened{display:none}
 ::highlight(comment){background-color:var(--comment)}
 .hit{position:relative}.hit::after{content:"";position:absolute;inset:0;border:2px solid var(--focus);pointer-events:none}
@@ -350,13 +352,18 @@ const setup=el=>{
     });
   };
   const watchSelection=d=>{
+    const press=()=>{
+      const half=d.querySelector('.half:active');
+      if(half)d.documentElement.dataset.column=half.nextElementSibling?'left':half.previousElementSibling?'right':'';
+      return half;
+    };
     let heard=false;
     d.addEventListener('probe',()=>heard=true);
     d.dispatchEvent(new Event('probe'));
     if(heard){
       // Later, because a click on selected text only clears the selection after this event.
       let timer=0;
-      d.addEventListener('mousedown',()=>{clearTimeout(timer);timer=0});
+      d.addEventListener('mousedown',()=>{clearTimeout(timer);timer=0;press()});
       d.addEventListener('mouseup',e=>{timer=setTimeout(()=>{timer=0;comments.selection(pane,e.clientX)})});
       // Shift is also released after a Shift+click, which the mouse event handles.
       d.addEventListener('keyup',e=>{if(e.key==='Shift'&&!timer&&!d.getSelection().isCollapsed)comments.selection(pane)});
@@ -367,7 +374,7 @@ const setup=el=>{
     let before=state(),calm=3;
     setInterval(()=>{
       if(!el.offsetParent)return;
-      const now=state(),held=d.querySelector('.half:active');
+      const now=state(),held=press();
       calm=!held&&now.every((v,i)=>v===before[i])?calm+1:0;
       before=now;
       if(calm!==2)return;
