@@ -183,7 +183,7 @@ interface Stop {
   id: string;
   section: string;
   label?: string;
-  /** HTML. */
+  /** HTML, so article text must be escaped. */
   summary?: string;
   className?: string;
 }

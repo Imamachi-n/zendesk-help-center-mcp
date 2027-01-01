@@ -50,7 +50,7 @@ const pictures = git('ls-files', '--cached').filter(
     /\.(png|jpe?g|gif|webp|avif|bmp|svg|pdf|mp4|mov|webm)$/i.test(f) &&
     !f.startsWith('docs/images/'),
 );
-found.push(...pictures.map((f) => `${f}\n  is a picture outside docs/images (see AGENTS.md)`));
+found.push(...pictures.map((f) => `${f}\n  is a picture outside docs/images`));
 if (found.length) {
   console.error(`Private information must not be committed here:\n${found.join('\n')}`);
   process.exit(1);

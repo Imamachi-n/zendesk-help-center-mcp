@@ -87,7 +87,8 @@ ins,del{color:var(--ink);text-decoration:none;border-radius:3px;padding:1px 2px}
 summary{list-style:none;cursor:pointer;-webkit-user-select:none;user-select:none;background:var(--fold);color:var(--fold-ink);font-size:13px;padding:8px 24px 8px 38px;border-block:1px solid var(--line)}details:first-child>summary{border-top:0}summary::-webkit-details-marker{display:none}
 summary span{display:flex;align-items:center;gap:8px;margin-left:-28px}summary svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 /* Only the column where the mouse last went down can be selected. data-column keeps it so after the release,
-   or the other column would be colored too until the script has read the selection. */
+   or the other column would be colored too until the script has read the selection. Delaying it with a
+   transition does not work in WebKit. */
 :root:has(.half:first-child:active) .half+.half,:root:has(.half+.half:active) .half:first-child:not(:last-child),
 :root[data-column=left]:not(:has(.half:active)) .half+.half,:root[data-column=right]:not(:has(.half:active)) .half:first-child:not(:last-child){-webkit-user-select:none;user-select:none}
 details[open] .closed,details:not([open]) .opened{display:none}
@@ -98,6 +99,7 @@ details[open] .closed,details:not([open]) .opened{display:none}
 :root[data-theme=dark] .half :is([style],[color],[bgcolor]){color:inherit!important;background-color:transparent!important}
 `;
 
+// In a template literal, so a backslash is written twice. A single one is dropped, which breaks regular expressions.
 export const PAGE_SCRIPT = `
 const $=(s,r=document)=>[...r.querySelectorAll(s)];
 const KEY='zendesk-help-center-preview-theme',system=matchMedia('(prefers-color-scheme: dark)'),themeButton=document.getElementById('theme');
@@ -362,7 +364,7 @@ const setup=el=>{
       d.addEventListener('keyup',e=>{if(e.key==='Shift'&&!timer&&!d.getSelection().isCollapsed)comments.selection(pane)});
       return;
     }
-    // Safari runs no listeners in a frame without scripts, so wait until the selection stays the same.
+    // Some versions of Safari (26.0, not 27.2) run no listeners in a frame without scripts, so wait until the selection stays the same.
     const state=()=>{const s=d.getSelection();return [s.anchorNode,s.anchorOffset,s.focusNode,s.focusOffset]};
     let before=state(),calm=7;
     setInterval(()=>{
