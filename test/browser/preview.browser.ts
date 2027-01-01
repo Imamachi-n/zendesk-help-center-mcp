@@ -696,9 +696,19 @@ describe(name, () => {
     expect(await zoom()).toBe('125%');
     await key('Minus');
     expect(await zoom()).toBe('110%');
+    const theme = () => page.locator(':root').getAttribute('data-theme');
+    const before = await theme();
+    await key('KeyD');
+    expect(await theme()).not.toBe(before);
+    await key('KeyD');
+    expect(await theme()).toBe(before);
+    for (const label of ['変更のない段落をたたむ', 'すべての段落を表示']) {
+      await key('KeyA');
+      expect(await page.locator('.unfold').textContent()).toBe(label);
+    }
     // The browser keeps its own keys.
     const taken = await page.evaluate(() =>
-      ['Equal', 'Minus', 'Digit0', 'ArrowDown', 'Slash'].filter(
+      ['Equal', 'Minus', 'Digit0', 'KeyA', 'KeyD', 'ArrowDown', 'Slash'].filter(
         (code) =>
           !document.body.dispatchEvent(
             new KeyboardEvent('keydown', { code, metaKey: true, cancelable: true, bubbles: true }),
@@ -728,7 +738,8 @@ describe(name, () => {
       page.locator('.actions button:visible').evaluateAll((all) =>
         all.map((e) => {
           const { x, width } = e.getBoundingClientRect();
-          return [Math.round(x), Math.round(width)];
+          // Parts of a pixel too: on Linux, the width of a text is rarely a whole number.
+          return [x, width].map((n) => Math.round(n * 10) / 10);
         }),
       );
     const before = await places();
@@ -741,10 +752,37 @@ describe(name, () => {
     expect(await places()).toEqual(before);
   });
 
+  it('shows the key of a button when the mouse rests on it', async () => {
+    const tip = page.locator('#tip');
+    const buttons = page.locator('[data-key]:visible:enabled');
+    const width = await page.evaluate(() => innerWidth);
+    expect(await buttons.count()).toBe(8);
+    for (const button of await buttons.all()) {
+      await button.hover();
+      expect(await tip.isVisible()).toBe(false);
+      await tip.waitFor();
+      expect(await tip.locator('kbd').count()).toBe(2);
+      const box = (await tip.boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(width);
+      await page.mouse.move(700, 600);
+      expect(await tip.isVisible()).toBe(false);
+    }
+    // Gone once the button is used, and not back before the mouse returns.
+    await page.locator('.zoom button').last().hover();
+    await tip.waitFor();
+    expect(await tip.textContent()).toMatch(/^大きくする.*\+$/);
+    await page.mouse.down();
+    await page.mouse.up();
+    await page.waitForTimeout(700);
+    expect(await tip.isVisible()).toBe(false);
+  });
+
   it('shows the list of its keys', async () => {
     const list = page.locator('#keys');
     await page.locator('#show-keys').click();
-    expect(await list.locator('kbd').count()).toBe(15);
+    const shown = () => list.locator('kbd:last-child:visible').allTextContents();
+    expect(await shown()).toEqual(['↓', '↑', '+', '-', '0', 'A', 'D', '/']);
     await page.keyboard.press('Escape');
     expect(await list.isVisible()).toBe(false);
     for (const shown of [true, false, true]) {
@@ -753,6 +791,10 @@ describe(name, () => {
     }
     await page.mouse.click(20, 400);
     expect(await list.isVisible()).toBe(false);
+
+    await page.locator('.unfold').evaluate((button) => button.remove());
+    await page.keyboard.press('Alt+Slash');
+    expect(await shown()).not.toContain('A');
   });
 
   it('keeps what is being read in place while the size changes', async () => {

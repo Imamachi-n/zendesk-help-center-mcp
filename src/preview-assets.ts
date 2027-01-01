@@ -35,8 +35,8 @@ svg{flex-shrink:0;width:16px;height:16px;fill:none;stroke:currentColor;stroke-wi
 .warns{display:flex;flex-wrap:wrap;gap:2px 16px;margin:8px 0 4px;padding:5px 12px;border:1.5px solid var(--before-ink);font-size:13px}.warns b{color:var(--before-ink)}
 .warns ul{flex:1 1 320px;margin:0;padding:0;list-style:none;overflow-wrap:anywhere}
 /* The outline needs more room for larger words, but most of the page is for the article. */
-.wrap{display:grid;grid-template-columns:max(216px,min(216px*var(--zoom),24vw)) minmax(0,1fr);gap:20px;padding:0 20px}
-.side{position:sticky;top:var(--stay);align-self:start;height:calc(100vh - var(--stay));overflow:auto;overscroll-behavior:contain;padding-bottom:24px}
+.wrap{display:grid;grid-template-columns:max(216px,min(216px*var(--zoom),24vw)) minmax(0,1fr);gap:12px;padding:0 20px}
+.side{position:sticky;top:var(--stay);align-self:start;height:calc(100vh - var(--stay));overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;padding-bottom:24px}
 /* As high as .cols, so that the lines of both go on across the page. */
 .nav,.cols{height:34px;border-bottom:1px solid var(--ink);background:var(--paper);font-size:13px}
 .nav{position:sticky;top:0;z-index:1;display:flex;gap:6px;align-items:center;margin-bottom:4px;border-top:3px solid var(--ink);font-variant-numeric:tabular-nums}
@@ -55,6 +55,7 @@ iframe{display:block;width:100%;border:0;height:80vh;background:var(--paper)}
 /* Clicks on the padding must not count as clicks beside the dialog, so the padding is inside. */
 #keys{width:min(420px,calc(100vw - 24px));max-height:calc(100vh - 24px);padding:0;border:1px solid var(--ink);border-radius:3px;background:var(--paper);color:var(--ink);box-shadow:0 6px 24px #0000001f;font-size:13px}#keys::backdrop{background:#00000059}
 .sheet{padding:10px 20px 16px}.sheet .heading{display:flex;align-items:center;justify-content:space-between;margin-right:-10px;font-size:15px}.sheet h2{margin:12px 0 2px;color:var(--dim);font-size:12px}.sheet dl{margin:0;border-top:1px solid var(--line)}.sheet dl div{display:flex;gap:16px;align-items:center;justify-content:space-between;padding:5px 0;border-bottom:1px solid var(--line)}.sheet dd{display:flex;gap:4px;flex-shrink:0;margin:0}.sheet p{margin:12px 0 0;color:var(--dim);font-size:12px}
+#tip{position:fixed;z-index:12;display:flex;gap:4px;align-items:center;padding:5px 6px 5px 10px;border:1px solid var(--ink);border-radius:3px;background:var(--paper);box-shadow:0 6px 24px #0000001f;font-size:12px;white-space:nowrap;pointer-events:none}#tip span{margin-right:6px}
 kbd{display:inline-block;min-width:26px;padding:1px 7px;border:1px solid var(--dim);border-radius:3px;background:var(--fold);font:13px/20px system-ui,sans-serif;text-align:center}
 .close{width:34px;height:34px;border:0;border-radius:3px;background:none;font-size:18px}.close:hover{background:var(--fold)}
 .paste{position:absolute;right:12px;top:calc(100% + 8px);width:min(440px,calc(100vw - 24px));padding:12px 44px 14px 16px}.paste .close{position:absolute;right:6px;top:6px}/* Catches clicks on the frame, which the page does not hear. It lies behind the buttons of the bar. */
@@ -130,7 +131,7 @@ const saved=(key=KEY)=>{try{return localStorage.getItem(key)}catch{return null}}
 const theme=()=>document.documentElement.dataset.theme;
 const setTheme=value=>{
   [document,...$('iframe').map(f=>f.contentDocument)].forEach(d=>{if(d&&d.documentElement)d.documentElement.dataset.theme=value});
-  themeButton.title=themeButton.ariaLabel=value==='dark'?'明るい表示にする':'暗い表示にする';
+  themeButton.ariaLabel=value==='dark'?'明るい表示にする':'暗い表示にする';
 };
 setTheme(saved()||(system.matches?'dark':'light'));
 themeButton.onclick=()=>{
@@ -521,28 +522,55 @@ choose(0);
 // A button either chooses a change itself or has nothing to do with the chosen one.
 addEventListener('click',e=>{if(!e.target.closest('button,a,#write,dialog'))panes.forEach(p=>p.mark(null))});
 const keys=document.getElementById('keys');
-document.getElementById('show-keys').onclick=()=>keys.open?keys.close():keys.showModal();
+const buttonOf=key=>$('[data-key]').find(b=>b.dataset.key===key&&!b.closest('[hidden]'));
+document.getElementById('show-keys').onclick=()=>{
+  if(keys.open)return keys.close();
+  // A translation next to its source has nothing to unfold.
+  $('[data-for]',keys).forEach(row=>row.hidden=!buttonOf(row.dataset.for));
+  keys.showModal();
+};
 $('.close',keys)[0].onclick=()=>keys.close();
 keys.onclick=e=>{if(e.target===keys)keys.close()};
+const tip=document.getElementById('tip');
+let resting=0;
+const hideTip=()=>{clearTimeout(resting);tip.hidden=true};
+$('[data-key]').forEach(button=>{
+  const row=$('[data-for]',keys).find(r=>r.dataset.for===button.dataset.key);
+  button.onmouseleave=hideTip;
+  button.onmouseenter=()=>{
+    hideTip();
+    resting=setTimeout(()=>{
+      tip.replaceChildren(make('span','',$('dt',row)[0].textContent),...$('kbd',row).map(k=>k.cloneNode(true)));
+      tip.hidden=false;
+      const at=button.getBoundingClientRect(),room=document.documentElement.clientWidth-tip.offsetWidth-8;
+      tip.style.left=Math.max(8,Math.min(at.left+(at.width-tip.offsetWidth)/2,room))+'px';
+      tip.style.top=at.bottom+6+'px';
+    },500);
+  };
+});
+addEventListener('mousedown',hideTip);
+addEventListener('scroll',hideTip);
 // By the place of the key: with Option, a Mac types other characters. + is on Equal, or on Semicolon on a Japanese keyboard.
 const KEY_OF={Equal:'+',Semicolon:'+',Minus:'-',Digit0:'0',Slash:'/'};
 // Presses the button with the same data-key. Option, as the browser has its own use for the same keys with Command or Ctrl.
 // A declaration, as the frames may already be listening with it.
 function shortcut(e){
+  hideTip();
   if(!e.altKey||e.metaKey||e.ctrlKey||e.isComposing||e.target.closest('textarea,input'))return;
   const key=KEY_OF[e.code]||e.code;
   // With Shift, these select text.
   if(key.startsWith('Arrow')&&(e.shiftKey||keys.open))return;
-  const button=$('[data-key]').find(b=>b.dataset.key===key&&!b.closest('[hidden]'));
+  const button=buttonOf(key);
   if(!button)return;
   e.preventDefault();
-  if(!e.repeat||key!=='/')button.click();
+  // Held down, these would only flicker.
+  if(!e.repeat||!['/','KeyA','KeyD'].includes(key))button.click();
 }
 addEventListener('keydown',shortcut);
 const flash=(button,copied)=>{
   const words=$('span',button)[0]||button,label=button.dataset.label??=words.textContent;
   // Both are shorter than the labels, and must not move the buttons next to it.
-  button.style.minWidth=button.offsetWidth+'px';
+  button.style.minWidth=button.getBoundingClientRect().width+'px';
   words.textContent=copied?'コピーしました':'コピーできません';
   // In a narrow window the button has only an icon. What to do next appears below it, but not after a failure.
   button.classList.toggle('said',!copied);

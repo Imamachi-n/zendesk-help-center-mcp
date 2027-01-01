@@ -80,7 +80,7 @@ export function renderPreviewPage(page: PreviewPage): string {
 <meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,"><title>${title} の変更</title><style>${PAGE_CSS}</style></head>
 <body>
 <header class="bar">${several ? `<div class="tabs" role="tablist" aria-label="言語">${tabs.join('')}</div>` : `<div class="about"><h1 title="${title}">${title}</h1>${facts[0] ?? ''}</div>`}
-<div class="actions"><button class="chip" id="comment-list" aria-label="コメント一覧">${ICONS.comment}<span>コメント一覧</span><em></em></button><div class="zoom" role="group" aria-label="文字の大きさと間隔"><button class="chip" data-key="-" aria-label="小さくする" title="文字と間隔を小さくする（${MOD}-）">−</button><button class="chip reset" data-key="0" title="100% に戻す（${MOD}0）"></button><button class="chip" data-key="+" aria-label="大きくする" title="文字と間隔を大きくする（${MOD}+）">+</button></div><button class="chip icon" id="show-keys" data-key="/" aria-label="ショートカットキー" title="ショートカットキー（${MOD}/）">${ICONS.keyboard}</button><button class="chip icon" id="theme">${ICONS.moon}${ICONS.sun}</button>${pasteable ? `<button class="chip main copy">${ICONS.copy}<span>Zendesk 用にコピー</span></button>` : ''}</div>
+<div class="actions"><button class="chip" id="comment-list" aria-label="コメント一覧">${ICONS.comment}<span>コメント一覧</span><em></em></button><div class="zoom" role="group" aria-label="文字の大きさと間隔"><button class="chip" data-key="-" aria-label="小さくする">−</button><button class="chip reset" data-key="0"></button><button class="chip" data-key="+" aria-label="大きくする">+</button></div><button class="chip icon" id="show-keys" data-key="/" aria-label="ショートカットキー">${ICONS.keyboard}</button><button class="chip icon" id="theme" data-key="KeyD">${ICONS.moon}${ICONS.sun}</button>${pasteable ? `<button class="chip main copy">${ICONS.copy}<span>Zendesk 用にコピー</span></button>` : ''}</div>
 ${pasteable ? page.views.map((view) => renderPasteSteps(page, view)).join('\n') : ''}</header>
 ${page.views
   .map((view, i) => {
@@ -99,7 +99,6 @@ ${KEYS}
 
 // The page is shown on the computer that makes it.
 const MAC = process.platform === 'darwin';
-const MOD = MAC ? '⌥' : 'Alt + ';
 
 const icon = (paths: string, name = '') =>
   `<svg class="${name}" viewBox="0 0 24 24" aria-hidden="true">${paths}</svg>`;
@@ -140,37 +139,39 @@ const COMMENTS = `<aside id="comments" aria-label="コメント一覧" hidden>
 <div id="send" hidden><p role="status"></p><a class="newer" hidden>直したプレビューを開く</a><button class="send"></button></div>`;
 
 const OPTION = MAC ? '⌥ option' : 'Alt';
-const SHORTCUTS: [group: string, keys: [what: string, ...keys: string[]][]][] = [
+/** "button" is the data-key of the button that the key presses, which shows its line when the mouse rests on it. */
+const SHORTCUTS: [group: string, keys: [what: string, key: string, button: string][]][] = [
   [
     '移動',
     [
-      ['次の変更・要確認へ', OPTION, '↓'],
-      ['前の変更・要確認へ', OPTION, '↑'],
+      ['次の変更・要確認へ', '↓', 'ArrowDown'],
+      ['前の変更・要確認へ', '↑', 'ArrowUp'],
     ],
   ],
   [
     '文字の大きさと間隔',
     [
-      ['大きくする', OPTION, '+'],
-      ['小さくする', OPTION, '-'],
-      ['100% に戻す', OPTION, '0'],
+      ['大きくする', '+', '+'],
+      ['小さくする', '-', '-'],
+      ['100% に戻す', '0', '0'],
     ],
   ],
   [
-    'コメント',
+    '表示',
     [
-      ['書いたコメントを追加する', MAC ? '⌘ command' : 'Ctrl', 'Enter'],
-      ['何も書いていない入力欄を閉じる', 'Esc'],
+      ['すべての段落を表示・たたむ', 'A', 'KeyA'],
+      ['明るい表示・暗い表示を切り替える', 'D', 'KeyD'],
+      ['ショートカットキーの一覧を開く・閉じる', '/', '/'],
     ],
   ],
-  ['この一覧', [['開く・閉じる', OPTION, '/']]],
 ];
 const KEYS = `<dialog id="keys" aria-labelledby="keys-title"><div class="sheet"><div class="heading"><b id="keys-title">ショートカットキー</b><button class="close" aria-label="閉じる">×</button></div>
 ${SHORTCUTS.map(
   ([group, rows]) =>
-    `<section><h2>${group}</h2><dl>${rows.map(([what, ...keys]) => `<div><dt>${what}</dt><dd>${keys.map((key) => `<kbd>${key}</kbd>`).join('')}</dd></div>`).join('')}</dl></section>`,
+    `<section><h2>${group}</h2><dl>${rows.map(([what, key, button]) => `<div data-for="${button}"><dt>${what}</dt><dd><kbd>${OPTION}</kbd><kbd>${key}</kbd></dd></div>`).join('')}</dl></section>`,
 ).join('\n')}
-<p>文字の入力中は、${OPTION} の操作は使えない。</p></div></dialog>`;
+<p>文字の入力中は、${OPTION} の操作は使えない。</p></div></dialog>
+<div id="tip" role="tooltip" hidden></div>`;
 
 const editorUrl = (page: PreviewPage, locale: string) =>
   `${page.baseUrl}knowledge/articles/${page.articleId}/${locale}`;
@@ -253,9 +254,9 @@ function renderPane(pane: Pane, switchable: boolean, note: string): string {
   const total = pane.stops.filter((s) => s.label).length;
   const columns = pane.columns.map((c) => `<span class="${c.className}">${c.text}</span>`).join('');
   return `<div class="pane"><div class="wrap"><nav class="side" aria-label="${pane.name}">
-<div class="nav"><b>${pane.name}</b><span class="position">${total ? `${total} か所` : `${pane.noun}なし`}</span><button class="previous" data-key="ArrowUp" aria-label="前へ" title="前へ（${MOD}↑）">↑</button><button class="next" data-key="ArrowDown" aria-label="次へ" title="次へ（${MOD}↓）">↓</button></div>
+<div class="nav"><b>${pane.name}</b><span class="position">${total ? `${total} か所` : `${pane.noun}なし`}</span><button class="previous" data-key="ArrowUp" aria-label="前へ">↑</button><button class="next" data-key="ArrowDown" aria-label="次へ">↓</button></div>
 <ol>${renderOutline(pane.stops)}</ol></nav>
-<main><div class="cols">${columns}<div class="buttons">${switchable ? `<button class="chip switch">${pane.other}</button>` : ''}${pane.folds ? `<button class="chip unfold">${ICONS.spread}${ICONS.fold}<span>すべての段落を表示</span></button>` : ''}</div></div>
+<main><div class="cols">${columns}<div class="buttons">${switchable ? `<button class="chip switch">${pane.other}</button>` : ''}${pane.folds ? `<button class="chip unfold" data-key="KeyA">${ICONS.spread}${ICONS.fold}<span>すべての段落を表示</span></button>` : ''}</div></div>
 ${note}${pane.frame}</main></div></div>`;
 }
 
