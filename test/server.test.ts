@@ -410,6 +410,29 @@ describe('preview_change', () => {
     expect(page.match(/<iframe [^>]*sandbox="[^"]*"/g)).toHaveLength(1);
     expect(page).not.toContain('allow-scripts"');
   });
+
+  it('shows article text as text in the outline, and marks the words that changed', async () => {
+    const tag = (name: string) => `&lt;img src=x onerror=${name}&gt;`;
+    const time = (word: string) => `<p>予約の画面を開いて、使いたい時間を${word}選びます。</p>`;
+    const room = (word: string) => `<p>会議室の一覧を開いて、空いている部屋を${word}探します。</p>`;
+    zendesk.article.ja!.body = `<p>${tag('removed')}</p><p>始め</p>${time(tag('old'))}${room('')}`;
+    await ok('get_article', { article_id: 100 });
+    const body = `<p>始め</p>${time('')}${room(tag('new'))}<p>${tag('added')}</p>`;
+    const file = await edit('ja', () => body);
+    const outline = async (args: Record<string, unknown>) => {
+      const { previewFile } = await ok('preview_change', args);
+      return parse(await readFile(previewFile, 'utf8')).querySelectorAll('.side .change');
+    };
+    const changes = await outline(preview(file));
+    const labels = changes.map((el) => el.querySelector('b')!.text);
+    expect(labels).toEqual(['削除', '変更', '変更', '追加']);
+    expect(changes[1]!.querySelector('del')!.text).toBe('<img src=x onerror=old>');
+    expect(changes[2]!.querySelector('ins')!.text).toBe('<img src=x onerror=new>');
+    const copy = await edit('ja', (html) => html);
+    const problems = await outline(preview(copy, { locale: 'th', title: 'ไทย' }));
+    expect(problems.some((el) => el.text.includes('未翻訳'))).toBe(true);
+    for (const el of [...changes, ...problems]) expect(el.querySelector('img')).toBeNull();
+  });
 });
 
 it.each([

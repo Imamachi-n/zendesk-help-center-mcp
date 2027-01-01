@@ -8,9 +8,9 @@ const ARTICLE_COLORS = `
 
 export const PAGE_CSS = `${ARTICLE_COLORS}
 :root{--bar:52px;--head:#15171e;--head-dim:#a4aabc;--tag:#7cd3ea;--tag-ink:#0d2a33;--chip:#282c38;--chip-on:#363b4a;--chip-ink:#dde1ec;--warn-ink:#f3cd8e;
---side:#1c1f28;--side-ink:#eceef4;--side-dim:#a4aabc;--side-line:#343947;--badge:#2a2f3c;--badge-ink:#c5cbda;--on:#203844;--side-before:#f3bd6a;--side-after:#8cddf2}
+--side:#1c1f28;--side-ink:#eceef4;--side-dim:#a4aabc;--side-line:#343947;--badge:#2a2f3c;--badge-ink:#c5cbda;--label:#3f4557;--label-before:#5c4427;--label-after:#1d4858;--side-before:#f3bd6a;--side-after:#8cddf2}
 :root[data-theme=dark]{--head:#08131b;--head-dim:#9cb4c0;--tag:#76e0d0;--tag-ink:#06312b;--chip:#1a3240;--chip-on:#254656;--chip-ink:#d5e6ed;--warn-ink:#ffc2a6;
---side:#11232f;--side-ink:#e6f1f5;--side-dim:#9cb4c0;--side-line:#25404f;--badge:#172c39;--badge-ink:#a9c1cc;--on:#124550;--side-before:#ffb89b;--side-after:#84e6d8}
+--side:#11232f;--side-ink:#e6f1f5;--side-dim:#9cb4c0;--side-line:#25404f;--badge:#172c39;--badge-ink:#a9c1cc;--label:#2b4d5e;--label-before:#4f3229;--label-after:#12504f;--side-before:#ffb89b;--side-after:#84e6d8}
 *{box-sizing:border-box}[hidden]{display:none!important}
 body{margin:0;font:14px/1.6 system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;color:var(--ink);background:var(--paper)}
 button{font:inherit;color:inherit;cursor:pointer}:focus-visible{outline:2px solid var(--tag);outline-offset:-2px}
@@ -40,8 +40,9 @@ h1{margin:0;font-size:18px;line-height:1.4}.bar h1{flex:1;min-width:0;overflow:h
 .side li button span{min-width:0;overflow-wrap:anywhere}
 .sec{justify-content:space-between;color:var(--side-dim)}.sec.has{color:var(--side-ink);font-weight:700}
 .sec em{flex-shrink:0;min-width:22px;text-align:center;font-style:normal;font-size:12px;background:var(--badge);color:var(--badge-ink);border-radius:99px}
-.change b{flex-shrink:0;width:52px;font-size:12px}.change.add b{color:var(--side-after)}.change.del b{color:var(--side-before)}
-.change span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.side .change[aria-current=true]{background:var(--on)}
+.change b{flex-shrink:0;width:62px;padding:2px 0;border-radius:5px;background:var(--label);font-size:11px;line-height:1.5;text-align:center}.change.add b{background:var(--label-after);color:var(--side-after)}.change.del b{background:var(--label-before);color:var(--side-before)}
+.change :is(ins,del){text-decoration:none}.change del{color:var(--side-dim)}
+.change span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.side .change[aria-current=true]{background:var(--badge);border-radius:0 8px 8px 0;box-shadow:inset 3px 0 var(--tag)}
 .cols{position:sticky;top:var(--bar);z-index:4;display:flex;background:var(--paper);border-bottom:1px solid var(--line);font-size:13px;font-weight:700}
 .cols>span{flex:1;padding:10px 24px 10px 38px}.cols>span+span{border-left:1px solid var(--line)}.cols .from{color:var(--before-ink)}.cols .to{color:var(--after-ink)}.cols .buttons{position:absolute;right:12px;top:6px;display:flex;gap:6px;font-weight:400}
 iframe{display:block;width:100%;border:0;height:80vh;background:var(--paper)}
@@ -83,7 +84,7 @@ img{max-width:100%;height:auto;display:block;border:1px solid var(--line);border
 .media{padding:12px 14px;background:var(--fold);border:1px dashed var(--dim);border-radius:4px;font-size:13px}
 ins,del{color:var(--ink);text-decoration:none;border-radius:3px;padding:1px 2px}ins{background:var(--after-mark)}del{background:var(--before-mark)}
 .note{font-size:13px;line-height:1.6;margin-top:4px;color:var(--dim)}code{font:12px ui-monospace,Menlo,monospace}
-summary{list-style:none;cursor:pointer;-webkit-user-select:none;user-select:none;background:var(--fold);color:var(--fold-ink);font-size:13px;padding:8px 24px 8px 38px;border-block:1px solid var(--line)}summary::-webkit-details-marker{display:none}
+summary{list-style:none;cursor:pointer;-webkit-user-select:none;user-select:none;background:var(--fold);color:var(--fold-ink);font-size:13px;padding:8px 24px 8px 38px;border-block:1px solid var(--line)}details:first-child>summary{border-top:0}summary::-webkit-details-marker{display:none}
 summary span{display:flex;align-items:center;gap:8px;margin-left:-28px}summary svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 /* Only the column where the mouse last went down can be selected. data-column keeps it so after the release,
    or the other column would be colored too until the script has read the selection. */

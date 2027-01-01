@@ -442,6 +442,68 @@ describe(name, () => {
     ]);
   });
 
+  it.each(['light', 'dark'] as const)('can be read in the %s theme', async (colorScheme) => {
+    const file = path.join(workspace, 'articles/100/ja/new.html');
+    const changed = BODY.replace(`<p>${FIRST}</p>`, '').replace('ここまで', 'そこまで');
+    await writeFile(file, `${changed}<p>足した段落。</p>`);
+    const { previewUrl } = await articles.previewChange(100, { locale: 'ja', bodyPath: file });
+    await page.emulateMedia({ colorScheme });
+    await page.goto(previewUrl!, { waitUntil: 'commit' });
+    await ready();
+    const labels = page.locator('.side .change b');
+    expect((await labels.allTextContents()).sort()).toEqual(['削除', '変更', '追加'].sort());
+
+    /** WCAG contrast: of each text with what is behind it, and of each label with its row. */
+    const measure = () =>
+      page.evaluate(() => {
+        const rgb = (color: string) => color.match(/[\d.]+/g)!.map(Number);
+        const light = (color: string) => {
+          const [r, g, b] = rgb(color).map((v) =>
+            v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4,
+          );
+          return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+        };
+        const contrast = (a: string, b: string) => {
+          const [low, high] = [light(a), light(b)].sort((x, y) => x - y);
+          return (high! + 0.05) / (low! + 0.05);
+        };
+        const behind = (el: Element | null): string => {
+          if (!el) return 'rgb(255, 255, 255)';
+          const color = el.ownerDocument.defaultView!.getComputedStyle(el).backgroundColor;
+          return rgb(color)[3] === 0 ? behind(el.parentElement) : color;
+        };
+        const docs = [document, document.querySelector('iframe')!.contentDocument!];
+        const texts = docs.flatMap((doc) =>
+          [...doc.body.querySelectorAll('*')].filter(
+            (el) =>
+              el.getClientRects().length &&
+              [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent!.trim()),
+          ),
+        );
+        return {
+          texts: texts.map((el) => ({
+            text: el.textContent!.trim().slice(0, 20),
+            contrast: contrast(
+              el.ownerDocument.defaultView!.getComputedStyle(el).color,
+              behind(el),
+            ),
+          })),
+          labels: [...document.querySelectorAll('.side .change b')].map((el) => ({
+            text: el.textContent,
+            contrast: contrast(behind(el), behind(el.parentElement)),
+          })),
+        };
+      });
+    for (const index of [0, 1, 2]) {
+      await labels.nth(index).click();
+      await page.mouse.move(900, 20);
+      const { texts, labels: shown } = await measure();
+      expect(texts.length).toBeGreaterThan(20);
+      expect(texts.filter((t) => t.contrast < 4.5)).toEqual([]);
+      expect(shown.filter((l) => l.contrast < 1.25)).toEqual([]);
+    }
+  });
+
   it('keeps the title and the buttons in place while scrolling', async () => {
     const box = async (selector: string) => (await page.locator(selector).first().boundingBox())!;
     const bar = await box('.bar');

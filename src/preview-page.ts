@@ -183,6 +183,7 @@ interface Stop {
   id: string;
   section: string;
   label?: string;
+  /** HTML. */
   summary?: string;
   className?: string;
 }
@@ -208,7 +209,7 @@ function renderOutline(stops: Stop[]): string {
     .map((section) => {
       const items = section.stops.flatMap(({ id, label, summary = '', className = '' }) =>
         label
-          ? `<li><button class="change ${className}" data-row="${id}"><b>${label}</b><span>${esc(summary)}</span></button></li>`
+          ? `<li><button class="change ${className}" data-row="${id}"><b>${label}</b><span>${summary}</span></button></li>`
           : [],
       );
       const badge = items.length ? `<em>${items.length}</em>` : '';
@@ -269,21 +270,22 @@ function renderChanges(page: PreviewPage, view: PreviewView): Pane {
 }
 
 function summarize(row: Exclude<Row, { type: 'same' }>): { label: string; summary: string } {
-  if (row.type === 'add') return { label: '追加', summary: contentOf(row.after) };
-  if (row.type === 'del') return { label: '削除', summary: contentOf(row.before) };
+  if (row.type === 'add') return { label: '追加', summary: esc(contentOf(row.after)) };
+  if (row.type === 'del') return { label: '削除', summary: esc(contentOf(row.before)) };
   if (row.before.src !== row.after.src) {
-    return { label: '差し替え', summary: contentOf(row.after) };
+    return { label: '差し替え', summary: esc(contentOf(row.after)) };
   }
   const edit = row.words.find((op) => 'del' in op);
   if (edit && 'del' in edit) {
-    const [del, ins] = [edit.del.trim(), edit.ins.trim()];
+    const del = edit.del.trim() && `<del>${esc(edit.del.trim())}</del>`;
+    const ins = edit.ins.trim() && `<ins>${esc(edit.ins.trim())}</ins>`;
     const summary = del && ins ? `${del} → ${ins}` : del ? `「${del}」を削除` : `「${ins}」を追加`;
     return { label: '変更', summary };
   }
   const link = hiddenChanges(row, 'after').links[0] ?? hiddenChanges(row, 'before').links[0];
   return link === undefined
-    ? { label: '書式', summary: contentOf(row.after) }
-    : { label: 'リンク先', summary: link };
+    ? { label: '書式', summary: esc(contentOf(row.after)) }
+    : { label: 'リンク先', summary: esc(link) };
 }
 
 function renderTranslation(
@@ -303,7 +305,7 @@ function renderTranslation(
       ...(problem && shown
         ? {
             label: PROBLEM_LABELS[problem],
-            summary: contentOf(shown),
+            summary: esc(contentOf(shown)),
             className: problem === 'extra' ? 'add' : 'del',
           }
         : {}),
