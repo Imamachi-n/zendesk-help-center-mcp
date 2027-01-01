@@ -1,60 +1,160 @@
-const ENTITIES: Record<string, string> = {
-  '&': '&amp;',
-  '<': '&lt;',
-  '>': '&gt;',
-  '"': '&quot;',
-  "'": '&#39;',
-};
-const escape = (text: string) => text.replace(/[&<>"']/g, (c) => ENTITIES[c] ?? c);
-
-interface Content {
-  title: string;
-  body: string;
-}
+import { createHash } from 'node:crypto';
+import {
+  escapeHtml as esc,
+  foldUnchanged,
+  hiddenChanges,
+  markHtml,
+  type Block,
+  type Row,
+} from './diff.js';
+import { isPublicImage } from './html.js';
+import { ARTICLE_CSS, PAGE_CSS, PAGE_SCRIPT } from './preview-assets.js';
 
 export interface PreviewPage {
   changeId: string;
-  heading: string;
+  kind: 'update_translation' | 'add_translation';
+  articleId: number;
+  locale: string;
+  title: string;
   baseUrl: string;
-  before: Content | undefined;
-  after: Content;
-  diff: string[];
+  rows: Row[];
   warnings: string[];
 }
 
-const FRAME_STYLE = `body{font:16px/1.7 system-ui;margin:16px}
-img,iframe{max-width:100%;height:auto}
-table{border-collapse:collapse}td,th{border:1px solid #ccc;padding:4px 8px}`;
+// Only this page's own script may run, even if article HTML ever slipped through the escaping.
+const CSP = [
+  "default-src 'none'",
+  'img-src https: http: data:',
+  "style-src 'unsafe-inline'",
+  `script-src 'sha256-${createHash('sha256').update(PAGE_SCRIPT).digest('base64')}'`,
+].join('; ');
 
-const PAGE_STYLE = `body{font:14px/1.6 system-ui;margin:24px;color:#222;background:#fff}
-main{display:grid;grid-template-columns:1fr 1fr;gap:16px}
-main iframe{width:100%;height:75vh;border:1px solid #ccc}
-.diff{font-family:ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere;border:1px solid #ccc;padding:8px}
-.add{background:#e6ffec}.del{background:#ffebe9}
-.warn{background:#fff8c5;padding:8px 8px 8px 28px}`;
-
-/** Article HTML only ever appears inside fully sandboxed frames, so its scripts cannot run. */
+/**
+ * Both versions side by side, paragraph by paragraph, with an outline of what changed where.
+ * Article HTML only ever appears inside a frame that cannot run scripts.
+ */
 export function renderPreviewPage(page: PreviewPage): string {
-  const frame = (label: string, content: Content | undefined) => {
-    if (!content) return `<section><h2>${label}</h2><p>(none)</p></section>`;
-    const doc = `<!doctype html><meta charset="utf-8"><base href="${escape(page.baseUrl)}"><style>${FRAME_STYLE}</style><h1>${escape(content.title)}</h1>${content.body}`;
-    return `<section><h2>${label}</h2><iframe sandbox="" srcdoc="${escape(doc)}"></iframe></section>`;
-  };
-  const diff = page.diff
-    .map((line) => `<div class="${line.startsWith('+') ? 'add' : 'del'}">${escape(line)}</div>`)
-    .join('');
-  const warnings = page.warnings.length
-    ? `<ul class="warn">${page.warnings.map((w) => `<li>${escape(w)}</li>`).join('')}</ul>`
-    : '';
+  const count = (...types: Row['type'][]) => page.rows.filter((r) => types.includes(r.type)).length;
+  const total = count('add', 'del', 'mod');
+  const plus = count('add', 'mod');
+  const minus = count('del', 'mod');
+  const greens = total ? Math.round((5 * plus) / (plus + minus)) : 0;
+  const squares = '<i class="g"></i>'.repeat(greens) + '<i class="r"></i>'.repeat(5 - greens);
+  const isNew = page.kind === 'add_translation';
+  const warnings = page.warnings.map((w) => `<li>${esc(w)}</li>`).join('');
+  const hasFolds = foldUnchanged(page.rows).some((group) => group.folded);
+
   return `<!doctype html>
-<html><head><meta charset="utf-8"><title>${escape(page.heading)}</title><style>${PAGE_STYLE}</style></head>
+<html lang="ja"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${CSP}">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(page.title)} の変更</title><style>${PAGE_CSS}</style></head>
 <body>
-<h1>${escape(page.heading)}</h1>
-<p>Change ID: <code>${escape(page.changeId)}</code></p>
-${warnings}
-<main>${frame('Before', page.before)}${frame('After', page.after)}</main>
-<h2>Text changes</h2>
-<div class="diff">${diff || 'No visible text changes'}</div>
-</body></html>
+<header class="top"><h1>${esc(page.title)}</h1><div class="facts">
+<span class="tag">${isNew ? '翻訳を追加' : '翻訳を更新'}</span><span>記事 ${page.articleId}</span><span>${esc(page.locale)}</span><span>${total} か所の変更</span>
+<span><span class="plus">+${plus}</span> <span class="minus">−${minus}</span>${total ? `<span class="squares" aria-hidden="true">${squares}</span>` : ''}</span>
+<button class="chip" id="change-id" title="変更 ID をコピー">${esc(page.changeId)}</button></div></header>
+${warnings ? `<div class="warns" role="note"><b>反映する前に確認</b><ul>${warnings}</ul></div>` : ''}
+<div class="wrap"><nav class="side" aria-label="目次と変更">
+<div class="nav"><b>目次と変更</b><span id="position">${total} か所</span><button id="previous" aria-label="前の変更" title="前の変更（p）">↑</button><button id="next" aria-label="次の変更" title="次の変更（n）">↓</button></div>
+<ol>${renderOutline(page.rows)}</ol></nav>
+<main><div class="cols">${isNew ? '' : '<span>変更前（公開中）</span>'}<span>変更後</span>${hasFolds ? '<button class="chip" id="unfold">すべての段落を表示</button>' : ''}</div>
+${renderFrame(page, isNew)}</main></div>
+<script>${PAGE_SCRIPT}</script></body></html>
 `;
+}
+
+const blockOf = (row: Row) => (row.type === 'del' ? row.before : row.after);
+const rowId = (rows: Row[], row: Row) => `row-${rows.indexOf(row)}`;
+
+function renderOutline(rows: Row[]): string {
+  const sections: { name: string; rows: Row[] }[] = [];
+  for (const row of rows) {
+    const name = blockOf(row).section;
+    const last = sections.at(-1);
+    if (last?.name === name) last.rows.push(row);
+    else sections.push({ name, rows: [row] });
+  }
+  return sections
+    .map((section) => {
+      const changed = section.rows.filter((r) => r.type !== 'same');
+      const items = changed.map((row) => {
+        const { label, summary } = summarize(row);
+        return `<li><button class="change ${row.type}" data-row="${rowId(rows, row)}"><b>${label}</b><span>${esc(summary)}</span></button></li>`;
+      });
+      const badge = changed.length ? `<em>${changed.length}</em>` : '';
+      const list = items.length ? `<ol>${items.join('')}</ol>` : '';
+      return `<li><button class="sec${changed.length ? ' has' : ''}" data-row="${rowId(rows, section.rows[0]!)}"><span>${esc(section.name)}</span>${badge}</button>${list}</li>`;
+    })
+    .join('');
+}
+
+function summarize(row: Row): { label: string; summary: string } {
+  const b = blockOf(row);
+  const content = b.kind === 'img' || b.kind === 'embed' ? b.src : b.text;
+  if (row.type !== 'mod') return { label: row.type === 'add' ? '追加' : '削除', summary: content };
+  if (row.before.src !== row.after.src) return { label: '差し替え', summary: content };
+
+  const edit = row.words.find((op) => 'del' in op);
+  if (edit && 'del' in edit) {
+    const [del, ins] = [edit.del.trim(), edit.ins.trim()];
+    const summary = del && ins ? `${del} → ${ins}` : del ? `「${del}」を削除` : `「${ins}」を追加`;
+    return { label: '変更', summary };
+  }
+  const link = hiddenChanges(row, 'after').links[0] ?? hiddenChanges(row, 'before').links[0];
+  return link === undefined
+    ? { label: '書式', summary: content }
+    : { label: 'リンク先', summary: link };
+}
+
+function renderFrame(page: PreviewPage, isNew: boolean): string {
+  const half = (row: Row, side: 'before' | 'after') => {
+    const b =
+      side === 'before' ? row.type !== 'add' && row.before : row.type !== 'del' && row.after;
+    if (!b) return '<div class="half void"></div>';
+    const tag = side === 'before' ? 'del' : 'ins';
+    const marked = row.type === 'mod' && b.html ? markHtml(b, row.words, tag) : b.html;
+    const hidden = hiddenChanges(row, side);
+    const notes = [
+      ...hidden.links.map((link) => `リンク先 <${tag}>${esc(link)}</${tag}>`),
+      ...hidden.tags.map((html) => `HTML <code><${tag}>${esc(html)}</${tag}></code>`),
+    ];
+    const note = notes.length ? `<div class="note">${notes.join('<br>')}</div>` : '';
+    const color = row.type === 'same' ? '' : side === 'before' ? ' old' : ' now';
+    return `<div class="half k-${b.kind}${color}">${renderBlock(b, marked)}${note}</div>`;
+  };
+  const body = foldUnchanged(page.rows).map((group) => {
+    const rows = group.rows.map(
+      (row) =>
+        `<div class="row ${row.type}" id="${rowId(page.rows, row)}">${isNew ? '' : half(row, 'before')}${half(row, 'after')}</div>`,
+    );
+    if (!group.folded) return rows.join('');
+    const label = `変更のない ${rows.length} 段落`;
+    return `<details><summary><span class="closed">${label}を表示</span><span class="opened">${label}を閉じる</span></summary>${rows.join('')}</details>`;
+  });
+  const doc = `<!doctype html><html lang="${esc(page.locale)}"><meta charset="utf-8"><base href="${esc(page.baseUrl)}" target="_blank"><style>${ARTICLE_CSS}</style><body${isNew ? ' class="new"' : ''}>${body.join('')}</body></html>`;
+  // allow-same-origin lets the page measure and scroll the frame. Scripts stay blocked without allow-scripts.
+  return `<iframe title="変更前と変更後の記事" sandbox="allow-same-origin" srcdoc="${esc(doc)}"></iframe>`;
+}
+
+function renderBlock(b: Block, html: string): string {
+  switch (b.kind) {
+    case 'title':
+      return `<div class="title">${html}</div>`;
+    case 'li':
+      return `<div class="li" style="margin-left:${b.depth * 24}px"><i>${b.marker}</i><div>${html}</div></div>`;
+    case 'tr':
+      // Spaces between cells only separate them in the text diff.
+      return `<div class="tr">${html.replaceAll('\u2002', '')}</div>`;
+    case 'img':
+      return isPublicImage(b.src)
+        ? `<img src="${esc(b.src)}" alt="${esc(b.text)}">`
+        : `<div class="media">アップロードしていない画像: ${esc(b.src)}</div>`;
+    case 'embed':
+      return `<div class="media">動画などの埋め込み: ${esc(b.src)}</div>`;
+    case 'hr':
+      return '<hr>';
+    case 'code':
+      return `<pre>${html}</pre>`;
+  }
+  const tag = /^(h[1-6]|pre|blockquote)$/.test(b.kind) ? b.kind : 'p';
+  return `<${tag}>${html}</${tag}>`;
 }

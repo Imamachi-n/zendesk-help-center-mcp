@@ -1,8 +1,10 @@
+import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, realpath, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { Client } from '@modelcontextprotocol/client';
 import { InMemoryTransport } from '@modelcontextprotocol/server';
+import { parse } from 'node-html-parser';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { Articles } from '../src/articles.js';
 import { createServer } from '../src/server.js';
@@ -50,6 +52,7 @@ async function edit(locale: string, change: (html: string) => string) {
   await writeFile(path.join(dir, 'new.html'), change(html));
   return `articles/100/${locale}/new.html`;
 }
+const isHandler = (attribute: string) => /^on/i.test(attribute);
 const preview = (body_path: string, extra: Record<string, unknown> = {}) => ({
   article_id: 100,
   locale: 'ja',
@@ -160,16 +163,25 @@ describe('preview_change', () => {
       expect.stringContaining('h_invite'),
       expect.stringContaining('/hc/article_attachments/1'),
       expect.stringContaining('local.png'),
-      expect.stringContaining('inline event handler'),
+      expect.stringContaining('スクリプト'),
     ]);
   });
 
-  it('points out edits that the text diff cannot show', async () => {
+  it('shows a link that changed behind the same text', async () => {
     const file = await edit('ja', (html) => html.replace('#h_invite', 'https://example.com/'));
     const result = await ok('preview_change', preview(file));
-    expect(result.diff).toEqual([]);
+    expect(result.diff).toEqual([
+      '- 上へ [link: #h_invite]',
+      '+ 上へ [link: https://example.com/]',
+    ]);
     expect(result.linksAdded).toEqual(['https://example.com/']);
-    expect(result.warnings[0]).toContain('Only markup changed');
+  });
+
+  it('warns when the only change is one the diff cannot show', async () => {
+    const file = await edit('ja', (html) => `<div class="wide">${html}</div>`);
+    const result = await ok('preview_change', preview(file));
+    expect(result.diff).toEqual([]);
+    expect(result.warnings).toEqual([expect.stringContaining('差分に出ない')]);
   });
 
   it('stops when the article changed after it was fetched', async () => {
@@ -201,12 +213,20 @@ describe('preview_change', () => {
     }
   });
 
-  it('keeps article HTML inside sandboxed frames in the preview page', async () => {
-    const file = await edit('ja', () => '<p>x</p>"><script>alert(1)</script>');
-    const { previewFile } = await ok('preview_change', preview(file));
+  it('never lets article HTML run in the preview page', async () => {
+    const hostile = '"><script>alert(1)</script><img src="x" onerror="alert(2)"><b>太字</b>';
+    const file = await edit('ja', () => `<p>${hostile}</p>${hostile}`);
+    const { previewFile } = await ok('preview_change', preview(file, { title: hostile }));
     const page = await readFile(previewFile, 'utf8');
-    expect(page).not.toContain('<script>');
-    expect(page.match(/<iframe sandbox="" /g)).toHaveLength(2);
+    const scripts = [...page.matchAll(/<script>([^]*?)<\/script>/g)].map((m) => m[1] ?? '');
+    expect(scripts).toHaveLength(1);
+    const hash = createHash('sha256').update(scripts[0]!).digest('base64');
+    expect(page).toContain(`script-src 'sha256-${hash}'`);
+    const elements = parse(page).querySelectorAll('*');
+    expect(elements.flatMap((el) => Object.keys(el.attributes)).filter(isHandler)).toEqual([]);
+    expect(elements.filter((el) => el.tagName === 'B').map((el) => el.text)).not.toContain('太字');
+    expect(page.match(/<iframe [^>]*sandbox="[^"]*"/g)).toHaveLength(1);
+    expect(page).not.toContain('allow-scripts"');
   });
 });
 

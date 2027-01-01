@@ -84,7 +84,7 @@ export function createServer(articles: Articles): McpServer {
     {
       title: 'Preview change',
       description:
-        'Compare an edited HTML file with the published article and return a diff, warnings, a side-by-side preview file and a changeId that identifies exactly this content. Also previews adding a translation. Does not write to Zendesk. Show the user the warnings and the preview file.',
+        'Compare an edited HTML file with the published article and return a diff, warnings, a preview page with both versions side by side and a changeId that identifies exactly this content. Also previews adding a translation. Does not write to Zendesk. Show the user the warnings and the preview file.',
       inputSchema: z.object({
         article_id: articleId,
         locale: localeCode,

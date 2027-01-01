@@ -1,21 +1,16 @@
-import { diffArrays } from 'diff';
-import { HTMLElement, NodeType, parse, type Node } from 'node-html-parser';
+import { parse } from 'node-html-parser';
 
-const BLOCKS = new Set(
-  (
-    'address article aside blockquote br details div dl dt dd figure figcaption h1 h2 h3 h4 h5 h6 ' +
-    'hr li ol p pre section summary table tbody td th thead tr ul'
-  ).split(' '),
-);
 const EMBEDS = 'iframe, video, [data-oembed-url]';
 
 const load = (html: string) => parse(html, { comment: false });
-const squash = (text: string) => text.replace(/[\s\u00a0]+/g, ' ').trim();
 
 export function headings(html: string): string[] {
   return load(html)
     .querySelectorAll('h1, h2, h3, h4, h5, h6')
-    .map((el) => `${'#'.repeat(Number(el.tagName.slice(1)))} ${squash(el.text)}`);
+    .map((el) => {
+      const text = el.text.replace(/[\s\u00a0]+/g, ' ').trim();
+      return `${'#'.repeat(Number(el.tagName.slice(1)))} ${text}`;
+    });
 }
 
 const attributes = (html: string, selector: string, name: string) =>
@@ -27,47 +22,8 @@ const attributes = (html: string, selector: string, name: string) =>
 export const images = (html: string) => attributes(html, 'img', 'src');
 export const links = (html: string) => attributes(html, 'a', 'href');
 
-/** One line per visible block, with images kept in place, so a diff reads the way the page does. */
-export function textBlocks(html: string): string[] {
-  const lines: string[] = [];
-  let current = '';
-  const flush = () => {
-    const line = squash(current);
-    if (line) lines.push(line);
-    current = '';
-  };
-  const visit = (node: Node) => {
-    if (node.nodeType === NodeType.TEXT_NODE) {
-      current += node.text;
-      return;
-    }
-    if (!(node instanceof HTMLElement)) return;
-    const tag = node.tagName?.toLowerCase() ?? '';
-    if (tag === 'script' || tag === 'style') return;
-    if (tag === 'img') {
-      const alt = node.getAttribute('alt');
-      current += ` [image: ${node.getAttribute('src') ?? '?'}${alt ? ` "${alt}"` : ''}] `;
-      return;
-    }
-    if (tag === 'iframe' || tag === 'video') {
-      current += ` [embed: ${node.getAttribute('src') ?? '?'}] `;
-    }
-    const isBlock = BLOCKS.has(tag);
-    if (isBlock) flush();
-    if (/^h[1-6]$/.test(tag)) current += `${'#'.repeat(Number(tag[1]))} `;
-    node.childNodes.forEach(visit);
-    if (isBlock) flush();
-  };
-  load(html).childNodes.forEach(visit);
-  flush();
-  return lines;
-}
-
-export function diffText(before: string, after: string): string[] {
-  return diffArrays(textBlocks(before), textBlocks(after)).flatMap((part) =>
-    part.added || part.removed ? part.value.map((line) => `${part.added ? '+' : '-'} ${line}`) : [],
-  );
-}
+/** False for local files that still have to be uploaded: readers could not load them. */
+export const isPublicImage = (src: string) => /^(https?:)?\/\/|^\//i.test(src);
 
 /** Multiset difference: dropping one of two identical images still counts as a removal. */
 export function removedFrom(before: string[], after: string[]): string[] {
@@ -80,6 +36,7 @@ export function removedFrom(before: string[], after: string[]): string[] {
   });
 }
 
+/** In Japanese, because the preview page shows them to the person who approves the change. */
 export function findWarnings(before: string, after: string): string[] {
   const warnings: string[] = [];
   const doc = load(after);
@@ -89,18 +46,22 @@ export function findWarnings(before: string, after: string): string[] {
     attributes(after, '[id]', 'id'),
   );
   if (lostAnchors.length) {
-    warnings.push(`Removed anchor ids (deep links to them will break): ${lostAnchors.join(', ')}`);
+    warnings.push(
+      `見出しなどの ID がなくなり、そこへの直接リンクが切れる: ${lostAnchors.join(', ')}`,
+    );
   }
   const lostImages = removedFrom(images(before), images(after));
-  if (lostImages.length) warnings.push(`Removed images: ${lostImages.join(', ')}`);
+  if (lostImages.length) warnings.push(`なくなる画像がある: ${lostImages.join(', ')}`);
 
   const lostEmbeds =
     load(before).querySelectorAll(EMBEDS).length - doc.querySelectorAll(EMBEDS).length;
-  if (lostEmbeds > 0) warnings.push(`Removed ${lostEmbeds} video or other embed(s)`);
+  if (lostEmbeds > 0) warnings.push(`動画などの埋め込みが ${lostEmbeds} 件なくなる`);
 
-  const localImages = images(after).filter((src) => !/^(https?:)?\/\/|^\//i.test(src));
+  const localImages = images(after).filter((src) => !isPublicImage(src));
   if (localImages.length) {
-    warnings.push(`Images that readers cannot load (not uploaded yet?): ${localImages.join(', ')}`);
+    warnings.push(
+      `読者に表示されない画像がある（アップロードしていない可能性）: ${localImages.join(', ')}`,
+    );
   }
   const unsafe = doc
     .querySelectorAll('*')
@@ -111,6 +72,6 @@ export function findWarnings(before: string, after: string): string[] {
           ([name, value]) => /^on/i.test(name) || /^\s*javascript:/i.test(value),
         ),
     );
-  if (unsafe) warnings.push('Contains a script, inline event handler, or javascript: URL');
+  if (unsafe) warnings.push('スクリプト（script タグ、on 属性、javascript: のリンク）が入っている');
   return warnings;
 }

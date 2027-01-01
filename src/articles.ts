@@ -1,6 +1,7 @@
 import path from 'node:path';
 import type { Config } from './config.js';
-import { diffText, findWarnings, headings, images, links, removedFrom } from './html.js';
+import { alignBlocks, diffLines, toBlocks } from './diff.js';
+import { findWarnings, headings, images, links, removedFrom } from './html.js';
 import { renderPreviewPage } from './preview-page.js';
 import { sha256, Workspace } from './workspace.js';
 import { ZendeskClient, type Translation } from './zendesk.js';
@@ -125,16 +126,22 @@ export class Articles {
       throw new Error('Nothing changed: the title and body match the published article');
     }
 
-    const diff = diffText(oldBody, newBody);
+    const rows = alignBlocks(
+      current ? toBlocks(current.title, oldBody) : [],
+      toBlocks(title, newBody),
+    );
+    const diff = diffLines(rows);
     const warnings = findWarnings(oldBody, newBody);
     if (current && !diff.length && oldBody !== newBody) {
-      warnings.push('Only markup changed (links, styles, attributes); compare the HTML files');
+      warnings.push(
+        '差分に出ない HTML（囲みのタグや空白）だけが変わっている。before.html と after.html を見比べる',
+      );
     }
     if (!current) {
       const missing = missingIn(await this.#containers(article.section_id), locale);
       if (missing.length) {
         warnings.push(
-          `Readers cannot reach the ${locale} article until these are translated: ${missing.join(', ')}`,
+          `次の翻訳がないので、公開しても読者は ${locale} の記事にたどり着けない: ${missing.join(', ')}`,
         );
       }
     }
@@ -142,7 +149,7 @@ export class Articles {
     const change = {
       version: 1,
       subdomain: this.#config.subdomain,
-      kind: current ? 'update_translation' : 'add_translation',
+      kind: current ? ('update_translation' as const) : ('add_translation' as const),
       articleId,
       locale,
       baseTitle: current?.title ?? null,
@@ -160,11 +167,12 @@ export class Articles {
       'diff.txt': `${diff.join('\n')}\n`,
       'preview.html': renderPreviewPage({
         changeId,
-        heading: `${change.kind}: ${title} (${articleId}, ${locale})`,
+        kind: change.kind,
+        articleId,
+        locale,
+        title,
         baseUrl: `https://${this.#config.subdomain}.zendesk.com/`,
-        before: current && { title: current.title, body: oldBody },
-        after: { title, body: newBody },
-        diff,
+        rows,
         warnings,
       }),
     });

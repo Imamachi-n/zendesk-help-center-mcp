@@ -36,7 +36,9 @@ claude mcp add zendesk-help-center \
 
 1. `get_article` で記事を保存する
 2. `current.html` を同じフォルダの `new.html` にコピーし、`new.html` を編集する
-3. `preview_change` で差分と警告を確かめ、`preview.html` をブラウザで開いて見た目を確かめる
+3. `preview_change` を実行し、`preview.html` をブラウザで開いて確かめる
+   - 変更前と変更後の段落が横に並ぶ。変わった言葉に色が付き、リンク先・画像・HTML の書式の変更も出る
+   - 左の目次から、変更や見出しに移る。`n` / `p` キーでも次・前の変更に移れる
 
 ```text
 .zendesk-help-center/
@@ -45,7 +47,7 @@ claude mcp add zendesk-help-center \
 │   ├── meta.json
 │   └── new.html       # 編集するファイル
 └── changes/<変更 ID>/
-    ├── preview.html   # 変更前後を左右に並べた画面
+    ├── preview.html   # 変更前後の段落を並べた画面
     ├── diff.txt
     ├── before.html
     ├── after.html
