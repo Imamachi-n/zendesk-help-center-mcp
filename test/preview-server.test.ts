@@ -42,6 +42,13 @@ it('rejects websites that point their own domain here, and anything but GET', as
   expect(await status(link, { method: 'POST' })).toBe(404);
 });
 
+it('still gives a link when all its usual ports are taken', async () => {
+  const links = [];
+  for (let i = 0; i < 12; i++) links.push(await start().link(ID));
+  expect(new Set(links).size).toBe(12);
+  expect(await status(links.at(-1)!)).toBe(200);
+});
+
 it('moves to another port when one is taken, and reuses its own', async () => {
   const [a, b] = [start(), start()];
   const first = await a.link(ID);

@@ -4,8 +4,9 @@ import type { Config } from './config.js';
 import { alignBlocks, diffLines, toBlocks } from './diff.js';
 import { findWarnings, headings, images, links, removedFrom } from './html.js';
 import { readImage } from './images.js';
-import { renderPreviewPage, type ChangeKind } from './preview-page.js';
+import { renderPreviewPage, type ChangeKind, type PreviewView } from './preview-page.js';
 import { PreviewServer } from './preview-server.js';
+import { pairTranslation, translationWarnings } from './translation.js';
 import { sha256, Workspace } from './workspace.js';
 import type { DraftContent, Section, Translation, ZendeskClient } from './zendesk.js';
 
@@ -34,8 +35,35 @@ const Change = z.object({
 });
 type Change = z.infer<typeof Change>;
 
+/** Several languages of one article that were previewed together. */
+const LanguageSet = z.object({
+  version: z.literal(2),
+  subdomain: z.string(),
+  kind: z.literal('languages'),
+  articleId: z.number(),
+  changes: z.array(z.object({ locale: z.string(), changeId: z.string() })),
+});
+type LanguageSet = z.infer<typeof LanguageSet>;
+
+interface Prepared {
+  change: Change;
+  changeId: string;
+  view: PreviewView;
+  pictures: Map<string, string>;
+  diff: string[];
+  before: DraftContent | undefined;
+  after: DraftContent;
+}
+
+export interface LanguageEdit {
+  locale: string;
+  bodyPath: string;
+  title?: string | undefined;
+}
+
 // Derived from the content, so an approval cannot carry over to text edited after the preview.
-const changeIdOf = (change: Change) => `chg_${sha256(JSON.stringify(change)).slice(0, 24)}`;
+const changeIdOf = (change: Change | LanguageSet) =>
+  `chg_${sha256(JSON.stringify(change)).slice(0, 24)}`;
 
 /**
  * What a reader gets, ignoring how Zendesk reformats the HTML it stores. Pictures are compared by description
@@ -156,34 +184,88 @@ export class Articles {
     };
   }
 
-  async previewChange(input: {
-    articleId: number;
-    locale: string;
-    bodyPath: string;
-    title?: string | undefined;
-  }) {
-    const { articleId, locale } = input;
-    const body = await this.#readBody(input.bodyPath);
-    const [{ article, translations }] = await Promise.all([
-      this.#load(articleId),
-      this.#assertEnabled(locale),
-    ]);
-    const current = translations.find((t) => t.locale === locale);
-    if (current) await this.#assertFresh(articleId, current);
+  async previewChange(articleId: number, edit: LanguageEdit) {
+    const [prepared] = await this.#prepareEdits(articleId, [edit]);
+    return this.#describe(prepared!);
+  }
 
-    const title = input.title?.trim() || current?.title;
-    if (!title) throw new Error(`title is required because there is no ${locale} translation yet`);
-    if (current && (current.body ?? '') === body && current.title === title) {
-      throw new Error('Nothing changed: the title and body match what Zendesk has');
-    }
-    return this.#storePreview({
-      kind: current ? (current.draft ? 'update_draft' : 'update_published') : 'add_translation',
-      sectionId: article.section_id,
+  /** One page and one id for all languages, so they can be reviewed and saved together. */
+  async previewLanguages(articleId: number, edits: LanguageEdit[]) {
+    const prepared = await this.#prepareEdits(articleId, edits);
+    const set: LanguageSet = {
+      version: 2,
+      subdomain: this.#config.subdomain,
+      kind: 'languages',
       articleId,
-      locale,
-      before: current && { title: current.title, body: current.body ?? '' },
-      after: { title, body },
+      changes: prepared.map((p) => ({ locale: p.change.locale, changeId: p.changeId })),
+    };
+    const changeId = changeIdOf(set);
+    const dir = this.#workspace.changeDir(changeId);
+    await this.#workspace.write(dir, {
+      'change.json': `${JSON.stringify(set, null, 2)}\n`,
+      'preview.html': renderPreviewPage({
+        changeId,
+        articleId,
+        baseUrl: this.#baseUrl,
+        views: prepared.map((p) => p.view),
+        pictures: new Map(prepared.flatMap((p) => [...p.pictures])),
+      }),
     });
+    return {
+      changeId,
+      previewUrl: await this.#previews.link(changeId),
+      languages: prepared.map((p) => ({
+        locale: p.change.locale,
+        kind: p.change.kind,
+        canSaveAsDraft: p.change.kind !== 'update_published',
+        warnings: p.view.warnings,
+        diffFile: path.join(this.#workspace.changeDir(p.changeId), 'diff.txt'),
+      })),
+      previewFile: path.join(dir, 'preview.html'),
+    };
+  }
+
+  async #prepareEdits(articleId: number, edits: LanguageEdit[]) {
+    const { article, translations } = await this.#load(articleId);
+    const contents = [];
+    for (const { locale, bodyPath, title: newTitle } of edits) {
+      const body = await this.#readBody(bodyPath);
+      await this.#assertEnabled(locale);
+      const current = translations.find((t) => t.locale === locale);
+      if (current) await this.#assertFresh(articleId, current);
+      const title = newTitle?.trim() || current?.title;
+      if (!title) {
+        throw new Error(`title is required because there is no ${locale} translation yet`);
+      }
+      if (current && (current.body ?? '') === body && current.title === title) {
+        throw new Error(`Nothing changed in ${locale}: it matches what Zendesk has`);
+      }
+      contents.push({ locale, current, after: { title, body } });
+    }
+    // A translation is checked against the text it will sit next to, including an edit in the same preview.
+    const original = translations.find((t) => t.locale === article.source_locale);
+    const source =
+      contents.find((c) => c.locale === article.source_locale)?.after ??
+      (original && { title: original.title, body: original.body ?? '' });
+
+    const prepared = [];
+    for (const { locale, current, after } of contents) {
+      prepared.push(
+        await this.#prepare({
+          kind: current ? (current.draft ? 'update_draft' : 'update_published') : 'add_translation',
+          sectionId: article.section_id,
+          articleId,
+          locale,
+          before: current && { title: current.title, body: current.body ?? '' },
+          after,
+          source:
+            source && locale !== article.source_locale
+              ? { ...source, locale: article.source_locale }
+              : undefined,
+        }),
+      );
+    }
+    return prepared;
   }
 
   async previewNewArticle(input: {
@@ -194,14 +276,17 @@ export class Articles {
   }) {
     const body = await this.#readBody(input.bodyPath);
     await this.#assertEnabled(input.locale);
-    return this.#storePreview({
-      kind: 'create_article',
-      sectionId: input.sectionId,
-      articleId: null,
-      locale: input.locale,
-      before: undefined,
-      after: { title: input.title, body },
-    });
+    return this.#describe(
+      await this.#prepare({
+        kind: 'create_article',
+        sectionId: input.sectionId,
+        articleId: null,
+        locale: input.locale,
+        before: undefined,
+        after: { title: input.title, body },
+        source: undefined,
+      }),
+    );
   }
 
   /** Uploads each picture once: there is no tool to remove one, so a retry must not leave a second copy. */
@@ -233,6 +318,52 @@ export class Articles {
 
   /** Saves exactly what was previewed under this id, and never anything a reader can see. */
   async saveDraft(changeId: string) {
+    const set = await this.#loadLanguageSet(changeId);
+    return set ? this.#saveLanguages(set) : this.#saveOne(changeId);
+  }
+
+  /** Stops at the first failure. Saving the same set again continues with the languages that are left. */
+  async #saveLanguages(set: LanguageSet) {
+    const languages: Record<string, unknown>[] = [];
+    let failed = false;
+    for (const { locale, changeId } of set.changes) {
+      if (failed) {
+        languages.push({
+          locale,
+          saved: false,
+          reason: 'Not tried, because an earlier one failed',
+        });
+        continue;
+      }
+      const previous = await this.#workspace.readResult(changeId);
+      if (previous) {
+        languages.push({ locale, saved: true, alreadySaved: true, url: previous });
+        continue;
+      }
+      try {
+        languages.push({ ...(await this.#saveOne(changeId)), locale });
+      } catch (error) {
+        failed = true;
+        const reason = error instanceof Error ? error.message : String(error);
+        languages.push({ locale, saved: false, error: reason });
+      }
+    }
+    return { allSaved: languages.every((l) => l.saved === true), languages };
+  }
+
+  async #loadLanguageSet(changeId: string): Promise<LanguageSet | undefined> {
+    const files = await this.#workspace.readChange(changeId);
+    const set = files && LanguageSet.safeParse(JSON.parse(files.change));
+    if (!set?.success) return undefined;
+    if (changeIdOf(set.data) !== changeId || set.data.subdomain !== this.#config.subdomain) {
+      throw new Error(
+        `The files of ${changeId} do not match what was previewed. Preview it again.`,
+      );
+    }
+    return set.data;
+  }
+
+  async #saveOne(changeId: string) {
     const { change, body } = await this.#loadChange(changeId);
     const { kind, articleId, sectionId, locale, title } = change;
     const dir = this.#workspace.changeDir(changeId);
@@ -314,7 +445,8 @@ export class Articles {
 
   async #loadChange(changeId: string) {
     const files = await this.#workspace.readChange(changeId);
-    if (!files) throw new Error(`No preview with id ${changeId}. Run a preview tool first.`);
+    if (files?.body === undefined)
+      throw new Error(`No preview with id ${changeId}. Run a preview tool first.`);
     const change = Change.safeParse(JSON.parse(files.change));
     if (
       !change.success ||
@@ -369,22 +501,26 @@ export class Articles {
     }
   }
 
-  async #storePreview(input: {
+  /** Writes everything needed to review one language and to save exactly that later. */
+  async #prepare(input: {
     kind: ChangeKind;
     sectionId: number | null;
     articleId: number | null;
     locale: string;
     before: DraftContent | undefined;
     after: DraftContent;
-  }) {
-    const { kind, articleId, locale, before, after } = input;
+    source: (DraftContent & { locale: string }) | undefined;
+  }): Promise<Prepared> {
+    const { kind, articleId, locale, before, after, source } = input;
     const oldBody = before?.body ?? '';
-    const rows = alignBlocks(
-      before ? toBlocks(before.title, oldBody) : [],
-      toBlocks(after.title, after.body),
-    );
+    const blocks = toBlocks(after.title, after.body);
+    const rows = alignBlocks(before ? toBlocks(before.title, oldBody) : [], blocks);
     const diff = diffLines(rows);
-    const warnings = findWarnings(oldBody, after.body);
+    const pairs = source && pairTranslation(toBlocks(source.title, source.body), blocks);
+    const warnings = [
+      ...findWarnings(oldBody, after.body),
+      ...(pairs ? translationWarnings(pairs) : []),
+    ];
     if (before && !diff.length) {
       warnings.push(
         '差分に出ない HTML（囲みのタグや空白）だけが変わっている。before.html と after.html を見比べる',
@@ -412,46 +548,64 @@ export class Articles {
       bodySha256: sha256(after.body),
     };
     const changeId = changeIdOf(change);
-    const used = new Set([...images(oldBody), ...images(after.body)]);
-    const uploads = (await this.#workspace.uploads()).filter((u) => used.has(u.url));
-    const pictures = new Map<string, string>();
-    for (const upload of uploads) {
-      const data = (await this.#workspace.readUpload(upload)).toString('base64');
-      pictures.set(upload.url, `data:${upload.contentType};base64,${data}`);
-    }
-    const dir = this.#workspace.changeDir(changeId);
-    await this.#workspace.write(dir, {
+    const pictures = await this.#uploadedPictures([oldBody, after.body, source?.body ?? '']);
+    const view: PreviewView = {
+      kind,
+      locale,
+      title: after.title,
+      rows,
+      warnings,
+      source: source && pairs && { locale: source.locale, pairs },
+    };
+    await this.#workspace.write(this.#workspace.changeDir(changeId), {
       'change.json': `${JSON.stringify(change, null, 2)}\n`,
       'before.html': oldBody,
       'after.html': after.body,
       'diff.txt': `${diff.join('\n')}\n`,
       'preview.html': renderPreviewPage({
         changeId,
-        kind,
         articleId,
-        locale,
-        title: after.title,
         baseUrl: this.#baseUrl,
-        rows,
-        warnings,
+        views: [view],
         pictures,
       }),
     });
+    return { change, changeId, view, pictures, diff, before, after };
+  }
+
+  async #describe(prepared: Prepared) {
+    const { change, changeId, view, diff, before, after } = prepared;
+    const oldBody = before?.body ?? '';
+    const dir = this.#workspace.changeDir(changeId);
     return {
       changeId,
       previewUrl: await this.#previews.link(changeId),
-      kind,
-      canSaveAsDraft: kind !== 'update_published',
+      kind: change.kind,
+      canSaveAsDraft: change.kind !== 'update_published',
       title: { before: change.baseTitle, after: after.title },
-      warnings,
-      linksAdded: removedFrom(links(after.body), links(oldBody)),
-      linksRemoved: removedFrom(links(oldBody), links(after.body)),
-      imagesAdded: removedFrom(images(after.body), images(oldBody)),
-      diff: diff.slice(0, MAX_DIFF_LINES),
-      diffTruncated: diff.length > MAX_DIFF_LINES,
+      warnings: view.warnings,
+      // Without an earlier version the diff would only repeat the file that was just written.
+      ...(before && {
+        linksAdded: removedFrom(links(after.body), links(oldBody)),
+        linksRemoved: removedFrom(links(oldBody), links(after.body)),
+        imagesAdded: removedFrom(images(after.body), images(oldBody)),
+        diff: diff.slice(0, MAX_DIFF_LINES),
+        diffTruncated: diff.length > MAX_DIFF_LINES,
+      }),
       diffFile: path.join(dir, 'diff.txt'),
       previewFile: path.join(dir, 'preview.html'),
     };
+  }
+
+  async #uploadedPictures(bodies: string[]): Promise<Map<string, string>> {
+    const used = new Set(bodies.flatMap(images));
+    const pictures = new Map<string, string>();
+    for (const upload of await this.#workspace.uploads()) {
+      if (!used.has(upload.url)) continue;
+      const data = (await this.#workspace.readUpload(upload)).toString('base64');
+      pictures.set(upload.url, `data:${upload.contentType};base64,${data}`);
+    }
+    return pictures;
   }
 
   async #load(articleId: number) {

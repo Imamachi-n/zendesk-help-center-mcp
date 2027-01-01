@@ -9,6 +9,7 @@ import {
 } from './diff.js';
 import { isPublicImage } from './html.js';
 import { ARTICLE_CSS, PAGE_CSS, PAGE_SCRIPT } from './preview-assets.js';
+import type { Pair } from './translation.js';
 
 export type ChangeKind = 'create_article' | 'add_translation' | 'update_draft' | 'update_published';
 
@@ -18,16 +19,24 @@ const KIND_LABELS: Record<ChangeKind, string> = {
   update_draft: '下書きを更新',
   update_published: '公開中の記事を更新',
 };
+const PROBLEM_LABELS = { missing: '訳なし', extra: '原文になし', untranslated: '未翻訳' };
+
+/** One language of an article. */
+export interface PreviewView {
+  kind: ChangeKind;
+  locale: string;
+  title: string;
+  rows: Row[];
+  warnings: string[];
+  /** The article in its source language next to this translation. */
+  source: { locale: string; pairs: Pair[] } | undefined;
+}
 
 export interface PreviewPage {
   changeId: string;
-  kind: ChangeKind;
   articleId: number | null;
-  locale: string;
-  title: string;
   baseUrl: string;
-  rows: Row[];
-  warnings: string[];
+  views: PreviewView[];
   /** Uploaded pictures as data URLs, by the URL an article uses. Their own URLs need a login. */
   pictures: Map<string, string>;
 }
@@ -40,85 +49,120 @@ const CSP = [
   `script-src 'sha256-${createHash('sha256').update(PAGE_SCRIPT).digest('base64')}'`,
 ].join('; ');
 
+const languageNames = new Intl.DisplayNames(['ja'], { type: 'language', fallback: 'code' });
+const languageName = (locale: string) => esc(languageNames.of(locale) ?? locale);
+const isNew = (view: PreviewView) =>
+  view.kind === 'create_article' || view.kind === 'add_translation';
+
 /**
- * Both versions side by side, paragraph by paragraph, with an outline of what changed where.
- * Article HTML only ever appears inside a frame that cannot run scripts.
+ * Two versions side by side, paragraph by paragraph, with an outline of where to look. A change is compared
+ * with what Zendesk has, and a translation with the article in its source language.
+ * Article HTML only ever appears inside frames that cannot run scripts.
  */
 export function renderPreviewPage(page: PreviewPage): string {
-  const count = (...types: Row['type'][]) => page.rows.filter((r) => types.includes(r.type)).length;
-  const total = count('add', 'del', 'mod');
-  const plus = count('add', 'mod');
-  const minus = count('del', 'mod');
-  const isNew = page.kind === 'create_article' || page.kind === 'add_translation';
-  const warnings = page.warnings.map((w) => `<li>${esc(w)}</li>`).join('');
-  const hasFolds = foldUnchanged(page.rows).some((group) => group.folded);
-
+  const several = page.views.length > 1;
+  const controls = `<button class="chip" id="change-id" title="変更 ID をコピー">${esc(page.changeId)}</button><button class="chip" id="theme"></button>`;
+  const tabs = page.views.map((view, i) => {
+    const alert = view.warnings.length
+      ? `<em title="警告 ${view.warnings.length} 件">${view.warnings.length}</em>`
+      : '';
+    return `<button role="tab" data-view="${i}">${languageName(view.locale)}${alert}</button>`;
+  });
   return `<!doctype html>
 <html lang="ja"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${CSP}">
-<meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,"><title>${esc(page.title)} の変更</title><style>${PAGE_CSS}</style></head>
+<meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,"><title>${esc(page.views[0]?.title ?? '')} の変更</title><style>${PAGE_CSS}</style></head>
 <body>
-<header class="top"><h1>${esc(page.title)}</h1><div class="facts">
-<span class="tag">${KIND_LABELS[page.kind]}</span>${page.articleId === null ? '' : `<span>記事 ${page.articleId}</span>`}<span>${esc(page.locale)}</span><span>${total} か所の変更</span>
-<span>追加 ${plus} ・ 削除 ${minus}</span>
-<button class="chip" id="change-id" title="変更 ID をコピー">${esc(page.changeId)}</button><button class="chip" id="theme"></button></div>
-${warnings ? `<div class="warns" role="note"><b>反映する前に確認</b><ul>${warnings}</ul></div>` : ''}</header>
-<div class="wrap"><nav class="side" aria-label="目次と変更">
-<div class="nav"><b>目次と変更</b><span id="position">${total} か所</span><button id="previous" aria-label="前の変更" title="前の変更（p）">↑</button><button id="next" aria-label="次の変更" title="次の変更（n）">↓</button></div>
-<ol>${renderOutline(page.rows)}</ol></nav>
-<main><div class="cols">${isNew ? '' : `<span>変更前（${page.kind === 'update_draft' ? '下書き' : '公開中'}）</span>`}<span>変更後</span>${hasFolds ? '<button class="chip" id="unfold">すべての段落を表示</button>' : ''}</div>
-${renderFrame(page, isNew)}</main></div>
+${several ? `<div class="langs"><div role="tablist" aria-label="言語">${tabs.join('')}</div>${controls}</div>` : ''}
+${page.views.map((view) => renderView(page, view, several ? '' : controls)).join('\n')}
 <script>${PAGE_SCRIPT}</script></body></html>
 `;
 }
 
-const blockOf = (row: Row) => (row.type === 'del' ? row.before : row.after);
-const rowId = (rows: Row[], row: Row) => `row-${rows.indexOf(row)}`;
+function renderView(page: PreviewPage, view: PreviewView, controls: string): string {
+  const count = (...types: Row['type'][]) => view.rows.filter((r) => types.includes(r.type)).length;
+  const problems = view.source?.pairs.filter((p) => p.problem).length ?? 0;
+  const facts = [
+    `<span class="tag">${KIND_LABELS[view.kind]}</span>`,
+    page.articleId === null ? '' : `<span>記事 ${page.articleId}</span>`,
+    `<span>${esc(view.locale)}</span>`,
+    isNew(view)
+      ? `<span>${view.rows.length} 段落</span>`
+      : `<span>${count('add', 'del', 'mod')} か所の変更</span><span>追加 ${count('add', 'mod')} ・ 削除 ${count('del', 'mod')}</span>`,
+    view.source ? `<span>原文との違い ${problems} か所</span>` : '',
+    controls,
+  ];
+  const warnings = view.warnings.map((w) => `<li>${esc(w)}</li>`).join('');
+  // Every paragraph of a new translation is new, so comparing it with nothing would only be noise.
+  const panes = [
+    ...(view.source && isNew(view) ? [] : [renderChanges(page, view)]),
+    ...(view.source ? [renderTranslation(page, view.source, view.locale)] : []),
+  ];
+  return `<section class="view"><header class="top"><h1>${esc(view.title)}</h1><div class="facts">${facts.join('')}</div>
+${warnings ? `<div class="warns" role="note"><b>反映する前に確認</b><ul>${warnings}</ul></div>` : ''}</header>
+${panes.map((pane) => renderPane(pane, panes.length > 1)).join('\n')}</section>`;
+}
 
-function renderOutline(rows: Row[]): string {
-  const sections: { name: string; rows: Row[] }[] = [];
-  for (const row of rows) {
-    const name = blockOf(row).section;
+interface Pane {
+  name: string;
+  /** What the other pane of the same language compares with. */
+  other: string;
+  columns: { text: string; className: string }[];
+  stops: Stop[];
+  noun: string;
+  frame: string;
+  folds: boolean;
+}
+
+/** A row as the outline sees it. Only rows with a label are worth stopping at. */
+interface Stop {
+  id: string;
+  section: string;
+  label?: string;
+  summary?: string;
+  className?: string;
+}
+
+function renderPane(pane: Pane, switchable: boolean): string {
+  const total = pane.stops.filter((s) => s.label).length;
+  const columns = pane.columns.map((c) => `<span class="${c.className}">${c.text}</span>`).join('');
+  return `<div class="pane"><div class="wrap"><nav class="side" aria-label="${pane.name}">
+<div class="nav"><b>${pane.name}</b><span class="position">${total ? `${total} か所` : `${pane.noun}なし`}</span><button class="previous" aria-label="前へ" title="前へ（p）">↑</button><button class="next" aria-label="次へ" title="次へ（n）">↓</button></div>
+<ol>${renderOutline(pane.stops)}</ol></nav>
+<main><div class="cols">${columns}<div class="buttons">${switchable ? `<button class="chip switch">${pane.other}</button>` : ''}${pane.folds ? '<button class="chip unfold">すべての段落を表示</button>' : ''}</div></div>
+${pane.frame}</main></div></div>`;
+}
+
+function renderOutline(stops: Stop[]): string {
+  const sections: { name: string; stops: Stop[] }[] = [];
+  for (const stop of stops) {
     const last = sections.at(-1);
-    if (last?.name === name) last.rows.push(row);
-    else sections.push({ name, rows: [row] });
+    if (last?.name === stop.section) last.stops.push(stop);
+    else sections.push({ name: stop.section, stops: [stop] });
   }
   return sections
     .map((section) => {
-      const changed = section.rows.filter((r) => r.type !== 'same');
-      const items = changed.map((row) => {
-        const { label, summary } = summarize(row);
-        return `<li><button class="change ${row.type}" data-row="${rowId(rows, row)}"><b>${label}</b><span>${esc(summary)}</span></button></li>`;
-      });
-      const badge = changed.length ? `<em>${changed.length}</em>` : '';
+      const items = section.stops.flatMap(({ id, label, summary = '', className = '' }) =>
+        label
+          ? `<li><button class="change ${className}" data-row="${id}"><b>${label}</b><span>${esc(summary)}</span></button></li>`
+          : [],
+      );
+      const badge = items.length ? `<em>${items.length}</em>` : '';
       const list = items.length ? `<ol>${items.join('')}</ol>` : '';
-      return `<li><button class="sec${changed.length ? ' has' : ''}" data-row="${rowId(rows, section.rows[0]!)}"><span>${esc(section.name)}</span>${badge}</button>${list}</li>`;
+      return `<li><button class="sec${items.length ? ' has' : ''}" data-row="${section.stops[0]!.id}"><span>${esc(section.name)}</span>${badge}</button>${list}</li>`;
     })
     .join('');
 }
 
-function summarize(row: Row): { label: string; summary: string } {
-  const b = blockOf(row);
-  const content = b.kind === 'img' || b.kind === 'embed' ? b.src : b.text;
-  if (row.type !== 'mod') return { label: row.type === 'add' ? '追加' : '削除', summary: content };
-  if (row.before.src !== row.after.src) return { label: '差し替え', summary: content };
+const contentOf = (b: Block) => (b.kind === 'img' || b.kind === 'embed' ? b.src : b.text);
 
-  const edit = row.words.find((op) => 'del' in op);
-  if (edit && 'del' in edit) {
-    const [del, ins] = [edit.del.trim(), edit.ins.trim()];
-    const summary = del && ins ? `${del} → ${ins}` : del ? `「${del}」を削除` : `「${ins}」を追加`;
-    return { label: '変更', summary };
-  }
-  const link = hiddenChanges(row, 'after').links[0] ?? hiddenChanges(row, 'before').links[0];
-  return link === undefined
-    ? { label: '書式', summary: content }
-    : { label: 'リンク先', summary: link };
-}
-
-function renderFrame(page: PreviewPage, isNew: boolean): string {
+function renderChanges(page: PreviewPage, view: PreviewView): Pane {
+  const alone = isNew(view);
+  const problems = view.source?.pairs.filter((p) => p.problem).length ?? 0;
+  const ids = new Map(view.rows.map((row, i) => [row, `row-${i}`]));
   const half = (row: Row, side: 'before' | 'after') => {
     const b =
       side === 'before' ? row.type !== 'add' && row.before : row.type !== 'del' && row.after;
-    if (!b) return '<div class="half void"></div>';
+    if (!b) return VOID;
     const tag = side === 'before' ? 'del' : 'ins';
     const marked = row.type === 'mod' && b.html ? markHtml(b, row.words, tag) : b.html;
     const hidden = hiddenChanges(row, side);
@@ -127,21 +171,112 @@ function renderFrame(page: PreviewPage, isNew: boolean): string {
       ...hidden.tags.map((html) => `HTML <code><${tag}>${esc(html)}</${tag}></code>`),
     ];
     const note = notes.length ? `<div class="note">${notes.join('<br>')}</div>` : '';
-    const color = row.type === 'same' ? '' : side === 'before' ? ' old' : ' now';
-    return `<div class="half k-${b.kind}${color}">${renderBlock(b, marked, page.pictures)}${note}</div>`;
+    const color = row.type === 'same' ? '' : side === 'before' ? 'old' : 'now';
+    return renderHalf(b, color, renderBlock(b, marked, page.pictures) + note);
   };
-  const body = foldUnchanged(page.rows).map((group) => {
+  const groups = foldUnchanged(view.rows);
+  const body = groups.map((group) => {
     const rows = group.rows.map(
       (row) =>
-        `<div class="row ${row.type}" id="${rowId(page.rows, row)}">${isNew ? '' : half(row, 'before')}${half(row, 'after')}</div>`,
+        `<div class="row ${row.type}" id="${ids.get(row)}">${alone ? '' : half(row, 'before')}${half(row, 'after')}</div>`,
     );
     if (!group.folded) return rows.join('');
     const label = `変更のない ${rows.length} 段落`;
     return `<details><summary><span class="closed">${label}を表示</span><span class="opened">${label}を閉じる</span></summary>${rows.join('')}</details>`;
   });
-  const doc = `<!doctype html><html lang="${esc(page.locale)}"><meta charset="utf-8"><base href="${esc(page.baseUrl)}" target="_blank"><style>${ARTICLE_CSS}</style><body${isNew ? ' class="new"' : ''}>${body.join('')}</body></html>`;
+  const before = {
+    text: `変更前（${view.kind === 'update_draft' ? '下書き' : '公開中'}）`,
+    className: 'from',
+  };
+  return {
+    name: '目次と変更',
+    other: `原文と比べる${problems ? `（要確認 ${problems}）` : ''}`,
+    noun: '変更',
+    columns: [...(alone ? [] : [before]), { text: '変更後', className: 'to' }],
+    stops: view.rows.map((row) => ({
+      id: ids.get(row)!,
+      section: (row.type === 'del' ? row.before : row.after).section,
+      ...(row.type === 'same' ? {} : { ...summarize(row), className: row.type }),
+    })),
+    frame: renderFrame(page, view.locale, '変更前と変更後の記事', body.join(''), alone),
+    folds: groups.some((group) => group.folded),
+  };
+}
+
+function summarize(row: Exclude<Row, { type: 'same' }>): { label: string; summary: string } {
+  if (row.type === 'add') return { label: '追加', summary: contentOf(row.after) };
+  if (row.type === 'del') return { label: '削除', summary: contentOf(row.before) };
+  if (row.before.src !== row.after.src) {
+    return { label: '差し替え', summary: contentOf(row.after) };
+  }
+  const edit = row.words.find((op) => 'del' in op);
+  if (edit && 'del' in edit) {
+    const [del, ins] = [edit.del.trim(), edit.ins.trim()];
+    const summary = del && ins ? `${del} → ${ins}` : del ? `「${del}」を削除` : `「${ins}」を追加`;
+    return { label: '変更', summary };
+  }
+  const link = hiddenChanges(row, 'after').links[0] ?? hiddenChanges(row, 'before').links[0];
+  return link === undefined
+    ? { label: '書式', summary: contentOf(row.after) }
+    : { label: 'リンク先', summary: link };
+}
+
+function renderTranslation(
+  page: PreviewPage,
+  source: NonNullable<PreviewView['source']>,
+  locale: string,
+): Pane {
+  let section = '冒頭';
+  const stops: Stop[] = [];
+  const rows = source.pairs.map(({ source: original, translation, problem }, i) => {
+    const id = `row-${i}`;
+    section = translation?.section ?? section;
+    const shown = translation ?? original;
+    stops.push({
+      id,
+      section,
+      ...(problem && shown
+        ? {
+            label: PROBLEM_LABELS[problem],
+            summary: contentOf(shown),
+            className: problem === 'extra' ? 'add' : 'del',
+          }
+        : {}),
+    });
+    const half = (b: Block | undefined, check: boolean) =>
+      b ? renderHalf(b, check ? 'check' : '', renderBlock(b, b.html, page.pictures)) : VOID;
+    const left = half(original, problem === 'missing');
+    const right = half(translation, problem === 'extra' || problem === 'untranslated');
+    return `<div class="row pair" id="${id}">${left}${right}</div>`;
+  });
+  return {
+    name: '目次と確認',
+    other: '変更前と比べる',
+    noun: '要確認',
+    columns: [
+      { text: `原文（${languageName(source.locale)}）`, className: '' },
+      { text: `翻訳（${languageName(locale)}）`, className: '' },
+    ],
+    stops,
+    frame: renderFrame(page, locale, '原文と翻訳', rows.join(''), false),
+    folds: false,
+  };
+}
+
+const VOID = '<div class="half void"></div>';
+const renderHalf = (b: Block, className: string, html: string) =>
+  `<div class="half k-${b.kind} ${className}">${html}</div>`;
+
+function renderFrame(
+  page: PreviewPage,
+  locale: string,
+  title: string,
+  body: string,
+  alone: boolean,
+): string {
+  const doc = `<!doctype html><html lang="${esc(locale)}"><meta charset="utf-8"><base href="${esc(page.baseUrl)}" target="_blank"><style>${ARTICLE_CSS}</style><body${alone ? ' class="new"' : ''}>${body}</body></html>`;
   // allow-same-origin lets the page measure and scroll the frame. Scripts stay blocked without allow-scripts.
-  return `<iframe title="変更前と変更後の記事" sandbox="allow-same-origin" srcdoc="${esc(doc)}"></iframe>`;
+  return `<iframe title="${title}" sandbox="allow-same-origin" srcdoc="${esc(doc)}"></iframe>`;
 }
 
 function renderBlock(b: Block, html: string, pictures: Map<string, string>): string {

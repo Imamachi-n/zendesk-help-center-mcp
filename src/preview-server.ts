@@ -4,7 +4,8 @@ import type { AddressInfo } from 'node:net';
 const HOST = '127.0.0.1';
 // Fixed, so that links keep working after a restart and the browser remembers the light/dark choice.
 const FIRST_PORT = 41574;
-const PORTS_TO_TRY = 10;
+const FIXED_PORTS = 10;
+const ANY_FREE_PORT = 0;
 
 /**
  * Gives previews a link that opens in the browser. They can show unpublished text, so only this computer can
@@ -20,7 +21,7 @@ export class PreviewServer {
     this.#firstPort = firstPort;
   }
 
-  /** Undefined when no port is free. The preview file still works then. */
+  /** Undefined when this computer does not allow listening. The preview file still works then. */
   async link(changeId: string): Promise<string | undefined> {
     this.#origin ??= this.#start();
     const origin = await this.#origin;
@@ -28,7 +29,8 @@ export class PreviewServer {
   }
 
   async #start(): Promise<string | undefined> {
-    for (let port = this.#firstPort; port < this.#firstPort + PORTS_TO_TRY; port++) {
+    const fixed = Array.from({ length: FIXED_PORTS }, (_, i) => this.#firstPort + i);
+    for (const port of [...fixed, ANY_FREE_PORT]) {
       const server = createServer((request, response) => {
         this.#respond(request, response).catch(() => response.destroy());
       });

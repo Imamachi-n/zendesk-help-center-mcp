@@ -60,7 +60,7 @@ export class Workspace {
       readIfExists(path.join(dir, 'change.json')),
       readIfExists(path.join(dir, 'after.html')),
     ]);
-    return change === undefined || body === undefined ? undefined : { change, body };
+    return change === undefined ? undefined : { change, body };
   }
 
   readPreview(changeId: string) {

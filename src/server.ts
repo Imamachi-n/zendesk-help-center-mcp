@@ -19,11 +19,12 @@ const json = (value: unknown): CallToolResult => ({
 
 export function createServer(articles: Articles): McpServer {
   const server = new McpServer(
-    { name: 'zendesk-help-center', version: '0.4.0' },
+    { name: 'zendesk-help-center', version: '0.5.0' },
     {
       instructions: [
         'Reads Zendesk Help Center articles, previews edits and saves them as drafts. It cannot publish.',
         'To edit: get_article, copy current.html to new.html beside it, edit new.html, then preview_change.',
+        'For several languages: put one HTML file per language in the workspace, then preview_languages. One save_draft saves them all.',
         'To write a new article: list_sections, write an HTML file in the workspace, then preview_new_article.',
         'To add a picture: put the file in the workspace, get approval, upload_image, then use the returned html with an alt text.',
         'Before save_draft, show the user the warnings and previewUrl as a clickable link, and get their approval.',
@@ -89,7 +90,7 @@ export function createServer(articles: Articles): McpServer {
     {
       title: 'Preview change',
       description:
-        'Compare an edited HTML file with what Zendesk has now and return a diff, warnings, a preview page with both versions side by side and a changeId that identifies exactly this content. Also previews adding a translation. Does not write to Zendesk. Show the user the warnings and previewUrl as a clickable link.',
+        'Compare an edited HTML file with what Zendesk has now and return a diff, warnings, a preview page with both versions side by side and a changeId that identifies exactly this content. Also previews adding a translation, next to the article in its source language. Use preview_languages for more than one language. Does not write to Zendesk. Show the user the warnings and previewUrl as a clickable link.',
       inputSchema: z.object({
         article_id: articleId,
         locale: localeCode,
@@ -103,12 +104,53 @@ export function createServer(articles: Articles): McpServer {
     },
     async ({ article_id, locale, body_path, title }) =>
       json(
-        await articles.previewChange({
-          articleId: article_id,
+        await articles.previewChange(article_id, {
           locale: locale.toLowerCase(),
           bodyPath: body_path,
           title,
         }),
+      ),
+  );
+
+  server.registerTool(
+    'preview_languages',
+    {
+      title: 'Preview several languages',
+      description:
+        'Preview edits or new translations of one article in several languages on one page with a tab per language. Each translation is shown next to the source language, with warnings about missing, extra or untranslated paragraphs and lost links. Returns one changeId that save_draft uses to save every language. Does not write to Zendesk. Show the user the warnings and previewUrl as a clickable link.',
+      inputSchema: z.object({
+        article_id: articleId,
+        languages: z
+          .array(
+            z.object({
+              locale: localeCode,
+              body_path: bodyPath,
+              title: z
+                .string()
+                .optional()
+                .describe('Defaults to the current one; required when adding a translation'),
+            }),
+          )
+          .min(1)
+          .max(20)
+          .refine(
+            (all) => new Set(all.map((l) => l.locale.toLowerCase())).size === all.length,
+            'List each locale once',
+          )
+          .describe('In the order in which they are shown and saved'),
+      }),
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+    },
+    async ({ article_id, languages }) =>
+      json(
+        await articles.previewLanguages(
+          article_id,
+          languages.map(({ locale, body_path, title }) => ({
+            locale: locale.toLowerCase(),
+            bodyPath: body_path,
+            title,
+          })),
+        ),
       ),
   );
 
@@ -178,7 +220,7 @@ export function createServer(articles: Articles): McpServer {
     {
       title: 'Save draft to Zendesk',
       description:
-        'Write a previewed change to Zendesk as an unpublished draft: a new article, a new translation, or new text for an existing draft. Call it only after the user has approved the preview. Never publishes. For a published translation it sends nothing and returns steps for the user instead.',
+        'Write a previewed change to Zendesk as an unpublished draft: a new article, a new translation, or new text for an existing draft. With a changeId from preview_languages it saves the languages one by one, stops at the first failure, and continues with the rest when called again. Call it only after the user has approved the preview. Never publishes. For a published translation it sends nothing and returns steps for the user instead.',
       inputSchema: z.object({
         change_id: z
           .string()
