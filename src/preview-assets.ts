@@ -1,9 +1,9 @@
 // Warm = before, cool = after, in both themes. Avoids red/green, which some readers cannot tell apart.
 // Light: dark frame around a white article. Dark: deep sea, article included.
 const ARTICLE_COLORS = `
-:root{color-scheme:light;--paper:#fff;--ink:#1d212b;--dim:#586073;--line:#d6dae3;--void:#f5f6f9;--fold:#eef1f5;--fold-ink:#454d60;--focus:#127a96;
+:root{color-scheme:light;--paper:#fff;--ink:#1d212b;--dim:#586073;--line:#d6dae3;--void:#f5f6f9;--fold:#eef1f5;--fold-ink:#454d60;--focus:#127a96;--comment:#ffe680;
 --before:#fdf4e5;--before-mark:#f7cd8a;--before-ink:#804a00;--after:#e7f5fa;--after-mark:#a5dcec;--after-ink:#0b5a72}
-:root[data-theme=dark]{color-scheme:dark;--paper:#11232f;--ink:#e6f1f5;--dim:#9cb4c0;--line:#25404f;--void:#0e1e29;--fold:#172c39;--fold-ink:#a9c1cc;--focus:#76e0d0;
+:root[data-theme=dark]{color-scheme:dark;--paper:#11232f;--ink:#e6f1f5;--dim:#9cb4c0;--line:#25404f;--void:#0e1e29;--fold:#172c39;--fold-ink:#a9c1cc;--focus:#76e0d0;--comment:#6b5c12;
 --before:#33251f;--before-mark:#86452f;--before-ink:#ffb89b;--after:#0f3438;--after-mark:#156a68;--after-ink:#84e6d8}`;
 
 export const PAGE_CSS = `${ARTICLE_COLORS}
@@ -46,14 +46,16 @@ iframe{display:block;width:100%;border:0;height:80vh;background:var(--paper)}
 .marks button:hover,.marks button:focus-visible{border-color:var(--focus);color:var(--focus)}.marks .some{background:var(--focus);color:var(--paper);font-weight:700}.marks .some:hover{color:var(--paper)}
 #comments{position:fixed;z-index:10;inset:0 0 0 auto;width:min(360px,100vw);display:flex;flex-direction:column;background:var(--side);color:var(--side-ink);border-left:1px solid var(--side-line);color-scheme:dark;font-size:13px}
 #comments .heading{display:flex;align-items:center;justify-content:space-between;padding:10px 10px 10px 18px;border-bottom:1px solid var(--side-line);font-size:14px}.close{width:34px;height:34px;border:0;border-radius:8px;background:none;font-size:18px}.close:hover{background:var(--badge)}
-#comments .body{flex:1;overflow:auto;padding:14px 18px}#comments ol{list-style:none;margin:0;padding:0}#comments li{padding:10px 0;border-bottom:1px solid var(--side-line);overflow-wrap:anywhere}#comments li p{margin:4px 0;white-space:pre-wrap}.sent{color:var(--side-dim)}
+#comments .body{flex:1;overflow:auto;padding:4px 18px 170px}#comments ol{list-style:none;margin:0;padding:0}#comments li{padding:12px 0;border-bottom:1px solid var(--side-line);overflow-wrap:anywhere}#comments li p{margin:4px 0 6px;white-space:pre-wrap}.sent,.empty{color:var(--side-dim)}.whole{margin-top:12px}
 .place{display:block;width:100%;padding:0;border:0;background:none;text-align:left;color:var(--side-dim);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}button.place:hover{text-decoration:underline}
-#comments li .chip{min-height:26px;margin-right:6px}.target{padding:8px 0;color:var(--side-dim);font-size:12px;overflow-wrap:anywhere}.target q{display:block;color:var(--side-ink);max-height:5em;overflow:auto}
-.write{padding-top:8px}.write.drop textarea{outline:2px dashed var(--tag)}textarea{display:block;width:100%;resize:vertical;padding:10px;border:1px solid var(--side-line);border-radius:8px;background:var(--head);color:var(--side-ink);font:inherit}
-.shots{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}.shots button{padding:0;border:1px solid var(--side-line);border-radius:6px;background:none;position:relative}.shots button::after{content:"×";position:absolute;right:2px;top:2px;width:18px;line-height:18px;border-radius:9px;background:var(--head);color:#fff;font-size:12px}
+#comments li .chip{min-height:26px;margin-right:6px}
+#write,#send{background:var(--side);color:var(--side-ink);border:1px solid var(--side-line);border-radius:12px;box-shadow:0 10px 32px #0006;color-scheme:dark;font-size:13px}
+#write{position:absolute;z-index:9;width:min(340px,calc(100vw - 16px));padding:12px}#write.drop{outline:2px dashed var(--tag)}.target{margin-bottom:6px;color:var(--side-dim);font-size:12px}
+textarea{display:block;width:100%;resize:vertical;padding:10px;border:1px solid var(--side-line);border-radius:8px;background:var(--head);color:var(--side-ink);font:inherit}
+.shots{display:flex;flex-wrap:wrap;gap:6px}.shots:not(:empty){margin:8px 0}.shots button{padding:0;border:1px solid var(--side-line);border-radius:6px;background:none;position:relative}.shots button::after{content:"×";position:absolute;right:2px;top:2px;width:18px;line-height:18px;border-radius:9px;background:var(--head);color:#fff;font-size:12px}
 .shots img{display:block;height:56px;max-width:110px;object-fit:cover;border-radius:5px}li .shots img{border:1px solid var(--side-line)}
-.tools{display:flex;flex-wrap:wrap;gap:6px}.tools label{display:inline-flex;align-items:center;cursor:pointer}.tools label:focus-within{outline:2px solid var(--tag)}.tools input{position:absolute;width:1px;height:1px;opacity:0}
-.foot{padding:12px 18px 16px;border-top:1px solid var(--side-line)}.foot p{margin:0 0 8px}.foot p:empty{display:none}.foot .send,.newer{display:block;width:100%;padding:9px;border:0;border-radius:8px;background:var(--tag);color:var(--tag-ink);font-weight:700;text-align:center;text-decoration:none}.foot .newer{margin-bottom:8px}.send:disabled{background:var(--badge);color:var(--side-dim);cursor:default}
+.tools{display:flex;gap:6px;margin-top:8px}.tools label{display:inline-flex;align-items:center;margin-right:auto;cursor:pointer}.tools label:focus-within{outline:2px solid var(--tag)}.tools input{position:absolute;width:1px;height:1px;opacity:0}.tools .main:disabled{background:var(--badge);color:var(--side-dim);cursor:default;filter:none}
+#send{position:fixed;z-index:11;right:16px;bottom:16px;width:min(328px,calc(100vw - 32px));padding:12px;display:grid;gap:8px}#send p{margin:0}#send p:empty{display:none}#send .send,.newer{display:block;width:100%;padding:9px;border:0;border-radius:8px;background:var(--tag);color:var(--tag-ink);font-weight:700;text-align:center;text-decoration:none}#send .send:disabled{background:var(--badge);color:var(--side-dim);cursor:default}
 .offline .marks{display:none}.offline .sheet,.offline .cols{padding-right:0}
 @media(min-width:1100px){.commenting .view,.commenting .langs{margin-right:360px}}
 @media(max-width:900px){.wrap{grid-template-columns:1fr}.side{position:static;height:auto;max-height:240px}.top{padding:16px 14px}}
@@ -79,6 +81,7 @@ ins,del{color:var(--ink);text-decoration:none;border-radius:3px;padding:1px 2px}
 .note{font-size:13px;line-height:1.6;margin-top:4px;color:var(--dim)}code{font:12px ui-monospace,Menlo,monospace}
 summary{list-style:none;cursor:pointer;background:var(--fold);color:var(--fold-ink);font-size:13px;padding:8px 24px 8px 38px;border-bottom:1px solid var(--line)}summary::-webkit-details-marker{display:none}summary:hover{text-decoration:underline}
 details[open] .closed,details:not([open]) .opened{display:none}
+::highlight(comment){background-color:var(--comment)}
 .hit{position:relative}.hit::after{content:"";position:absolute;inset:0;border:2px solid var(--focus);pointer-events:none}
 @media(max-width:640px){.row{grid-template-columns:1fr}.half{padding-right:14px}.half+.half{border-left:0}.void,.same .half:first-child:not(:last-child){display:none}}
 /* Articles set text colors for a white page, which would vanish on a dark one. */
@@ -104,16 +107,30 @@ system.addEventListener('change',()=>{if(!saved())setTheme(system.matches?'dark'
 const make=(tag,className,text)=>{const e=document.createElement(tag);e.className=className;e.textContent=text;return e};
 const panes=[];
 const comments=(()=>{
-  const box=document.getElementById('comments'),one=s=>$(s,box)[0];
-  const text=one('textarea'),shots=one('.write .shots'),status=one('[role=status]'),send=one('.send'),newer=one('.newer'),picker=one('input');
+  const byId=id=>document.getElementById(id),one=(s,r)=>$(s,r)[0];
+  const panel=byId('comments'),box=byId('write'),bar=byId('send'),toggle=byId('comment-list');
+  const text=one('textarea',box),shots=one('.shots',box),picker=one('input',box);
+  const send=one('.send',bar),status=one('[role=status]',bar),newer=one('.newer',bar);
+  // Without the server there is nobody to send to.
+  const offline=location.protocol==='file:';
   const list=[],sent=[];
   let target=null,images=[],busy=false,timer=0;
+  const written=()=>!!(text.value.trim()||images.length);
+  const highlight=()=>panes.forEach(pane=>{
+    const w=pane.frame.contentWindow;
+    if(!w||!w.Highlight)return;
+    const ranges=[...list,...sent,{target:box.hidden?null:target}].flatMap(c=>c.target&&c.target.pane===pane?c.target.ranges:[]);
+    w.CSS.highlights.set('comment',new w.Highlight(...ranges));
+  });
   const refresh=()=>{
-    const written=text.value.trim()||images.length,total=list.length+(written?1:0);
-    send.disabled=busy||!total;
-    send.textContent=busy?'送っています…':'Claude に送る'+(total>1?'（'+total+' 件）':'');
-    one('.add').disabled=!written;
-    document.getElementById('comment-all').textContent='コメント'+(list.length+sent.length?' '+(list.length+sent.length):'');
+    const waiting=list.length+(written()?1:0),all=list.length+sent.length;
+    one('.add',box).disabled=!written();
+    send.disabled=busy;
+    send.hidden=!waiting&&!busy;
+    send.textContent=busy?'送っています…':'Claude に送る（'+waiting+' 件）';
+    bar.hidden=send.hidden&&!status.textContent;
+    toggle.textContent='コメント一覧'+(all?'（'+all+'）':'');
+    highlight();
     panes.forEach(p=>p.fit());
   };
   const thumbnails=(into,pictures,remove)=>into.replaceChildren(...pictures.map((url,i)=>{
@@ -123,43 +140,80 @@ const comments=(()=>{
     return b;
   }));
   const drawImages=()=>{thumbnails(shots,images,i=>{images.splice(i,1);drawImages()});refresh()};
-  const placeOf=t=>t?(t.section+(t.selected||t.paragraph?'：'+(t.selected||t.paragraph):'')):'記事全体';
-  const drawTarget=()=>{
-    const q=target&&(target.selected||target.paragraph);
-    one('.target').replaceChildren(target?'「'+target.section+'」の段落へ':'記事全体へ（段落の横の 💬 を押すと、その場所へ）',...(q?[make('q','',q)]:[]));
-  };
   const item=(c,done)=>{
-    const li=document.createElement('li'),place=make('button','place',placeOf(c.target)),pictures=make('div','shots','');
-    place.onclick=()=>{if(c.target&&c.target.pane.el.offsetParent)c.target.pane.jump(c.target.row)};
+    const li=document.createElement('li'),t=c.target,pictures=make('div','shots','');
+    const place=make('button','place',t?t.section+'：'+(t.selected||t.paragraph):'記事全体');
+    place.onclick=()=>{if(t){reveal(t.pane);t.pane.jump(t.row)}};
     thumbnails(pictures,c.images);
     li.append(place,make('p','',c.text),...(c.images.length?[pictures]:[]));
     if(!done){
       const edit=make('button','chip','書き直す'),drop=make('button','chip','消す');
-      edit.onclick=()=>{keep();list.splice(list.indexOf(c),1);({target,images}=c);text.value=c.text;drawAll();text.focus()};
-      drop.onclick=()=>{list.splice(list.indexOf(c),1);drawAll()};
+      edit.onclick=()=>{
+        keep();
+        list.splice(list.indexOf(c),1);
+        const from=edit.getBoundingClientRect();
+        if(t){reveal(t.pane);t.pane.jump(t.row)}
+        open(t,t?rowBox(t.pane,t.pane.frame.contentDocument.getElementById(t.row)):from,c);
+        draw();
+      };
+      drop.onclick=()=>{list.splice(list.indexOf(c),1);draw()};
       li.append(edit,drop);
     }
     return li;
   };
-  const drawAll=()=>{one('.sent').replaceChildren(...sent.map(c=>item(c,true)));one('.list').replaceChildren(...list.map(c=>item(c)));drawTarget();drawImages()};
-  // Moves what is being written to the list, so that nothing is lost when another paragraph is chosen.
-  const keep=()=>{
-    const value=text.value.trim();
-    if(value||images.length)list.push({target,text:value,images,locale:target?target.pane.el.closest('.view').dataset.locale:views.find(v=>!v.hidden).dataset.locale});
-    target=null;images=[];text.value='';
+  const draw=()=>{
+    one('.sent',panel).replaceChildren(...sent.map(c=>item(c,true)));
+    one('.list',panel).replaceChildren(...list.map(c=>item(c)));
+    one('.empty',panel).hidden=!!(list.length+sent.length);
+    refresh();
   };
-  const open=()=>{box.hidden=false;document.body.classList.add('commenting');drawAll();text.focus()};
+  const close=()=>{box.hidden=true;target=null;images=[];text.value='';shots.replaceChildren();refresh()};
+  // Adds what is being written, so that nothing is lost when another place is chosen.
+  const keep=()=>{
+    if(written()){
+      const view=target?target.pane.el.closest('.view'):views.find(v=>!v.hidden);
+      list.push({target,text:text.value.trim(),images,locale:view.dataset.locale});
+    }
+    close();
+    draw();
+  };
+  const idle=()=>{if(!box.hidden&&!written())close()};
+  // "at" is in window coordinates: below it if there is room, otherwise above.
+  const open=(place,at,draft)=>{
+    target=place;images=draft?draft.images:[];text.value=draft?draft.text:'';
+    one('.target',box).textContent=!place?'記事全体へのコメント':place.selected?'選んだ文へのコメント':'この段落へのコメント';
+    box.hidden=false;
+    drawImages();
+    const right=document.documentElement.clientWidth-(panel.hidden?0:panel.offsetWidth),{offsetWidth:w,offsetHeight:h}=box;
+    const below=at.bottom+10,above=at.top-h-10;
+    const y=below+h<=innerHeight-8?below:above>=8?above:Math.max(8,innerHeight-h-8);
+    box.style.left=scrollX+Math.max(8,Math.min(at.left,right-w-8))+'px';
+    box.style.top=scrollY+y+'px';
+    text.focus({preventScroll:true});
+  };
+  const rowBox=(pane,row)=>{
+    const f=pane.frame.getBoundingClientRect(),r=row.getBoundingClientRect();
+    return {left:f.right-box.offsetWidth-320,top:f.top+r.top,bottom:f.top+r.bottom};
+  };
+  const describe=(pane,row,half,selected,ranges)=>{
+    const number=id=>Number(id.slice(4)),copy=half.cloneNode(true),picture=$('img',copy)[0];
+    $('.note',copy).forEach(n=>n.remove());
+    const section=$('.sec',pane.el).filter(b=>number(b.dataset.row)<=number(row.id)).pop();
+    const old=row.classList.contains('del')?'［削除する段落］':half.nextElementSibling?'［左の列：'+$('.cols>span',pane.el)[0].textContent+'］':'';
+    const paragraph=old+[copy.textContent.trim(),picture?'［画像 '+picture.dataset.src+' '+picture.alt+'］':''].filter(Boolean).join(' ');
+    return {pane,row:row.id,section:$('span',section)[0].textContent,paragraph,selected,ranges};
+  };
   const addFiles=files=>[...files].filter(f=>f.type.startsWith('image/')).forEach(f=>{
-    if(!picker.accept.split(',').includes(f.type)){status.textContent='使える画像は PNG・JPEG・GIF・WebP です';return}
-    const reader=new FileReader();
-    reader.onload=()=>{images.push(reader.result);drawImages()};
+    if(!picker.accept.split(',').includes(f.type)){status.textContent='使える画像は PNG・JPEG・GIF・WebP です。';refresh();return}
+    const reader=new FileReader(),into=images;
+    reader.onload=()=>{into.push(reader.result);if(into===images)drawImages();else draw()};
     reader.readAsDataURL(f);
   });
   const show=state=>{
     if(state.newer){
       status.textContent='直したプレビューができました。';
       newer.href='/'+state.newer;newer.hidden=false;
-      return;
+      return refresh();
     }
     status.textContent=state.unread?'送りました。Claude がまだ読んでいないので、チャットで「コメントを見て」と伝えてください。':'Claude に届きました。直したプレビューができると、ここに出ます。';
     clearTimeout(timer);
@@ -169,11 +223,11 @@ const comments=(()=>{
     },2000);
   };
   send.onclick=async()=>{
-    keep();drawAll();
+    keep();
     busy=true;refresh();
     const batch=[...list];
     try{
-      const body=JSON.stringify({comments:batch.map(c=>({locale:c.locale,section:c.target?c.target.section:'',paragraph:c.target?c.target.paragraph:'',selected:c.target?c.target.selected:'',text:c.text,images:c.images}))});
+      const body=JSON.stringify({comments:batch.map(({locale,text,images,target:t})=>({locale,text,images,section:t?t.section:'',paragraph:t?t.paragraph:'',selected:t?t.selected:''}))});
       const response=await fetch(location.pathname+'/comments',{method:'POST',headers:{'Content-Type':'application/json'},body});
       if(!response.ok)throw Error(await response.text());
       sent.push(...list.splice(0,batch.length));
@@ -181,37 +235,64 @@ const comments=(()=>{
     }catch(error){
       status.textContent='送れませんでした。'+(error instanceof TypeError?'Claude Code が動いているか確かめてください。':error.message);
     }
-    busy=false;drawAll();
+    busy=false;draw();
   };
-  one('.add').onclick=()=>{keep();drawAll();text.focus()};
-  one('.close').onclick=()=>{box.hidden=true;document.body.classList.remove('commenting')};
-  document.getElementById('comment-all').onclick=()=>box.hidden?open():one('.close').onclick();
-  // Without the server there is nobody to send to.
-  document.getElementById('comment-all').hidden=location.protocol==='file:';
-  if(location.protocol==='file:')document.body.classList.add('offline');
+  toggle.hidden=offline;
+  document.body.classList.toggle('offline',offline);
+  toggle.onclick=()=>{panel.hidden=!panel.hidden;document.body.classList.toggle('commenting',!panel.hidden);draw()};
+  one('.close',panel).onclick=toggle.onclick;
+  one('.whole',panel).onclick=e=>{keep();open(null,e.target.getBoundingClientRect())};
+  one('.add',box).onclick=keep;
+  one('.cancel',box).onclick=close;
   text.oninput=refresh;
-  text.onkeydown=e=>{if(e.key==='Enter'&&(e.metaKey||e.ctrlKey)&&!send.disabled)send.click()};
+  text.onkeydown=e=>{
+    if(e.isComposing)return;
+    if(e.key==='Enter'&&(e.metaKey||e.ctrlKey)&&written())keep();
+    if(e.key==='Escape')idle();
+  };
   text.onpaste=e=>{if(e.clipboardData.files.length){e.preventDefault();addFiles(e.clipboardData.files)}};
+  // The box takes the focus, but someone may have selected the text only to copy it.
+  text.oncopy=e=>{
+    if(text.selectionStart!==text.selectionEnd||!target||!target.selected)return;
+    e.preventDefault();
+    e.clipboardData.setData('text/plain',target.selected);
+  };
   picker.onchange=()=>{addFiles(picker.files);picker.value=''};
-  const area=one('.write');
-  box.ondragover=e=>{e.preventDefault();area.classList.add('drop')};
-  box.ondragleave=()=>area.classList.remove('drop');
-  box.ondrop=e=>{e.preventDefault();area.classList.remove('drop');addFiles(e.dataTransfer.files)};
-  addEventListener('beforeunload',e=>{if(list.length||text.value.trim()||images.length)e.preventDefault()});
+  box.ondragover=e=>{e.preventDefault();box.classList.add('drop')};
+  box.ondragleave=()=>box.classList.remove('drop');
+  box.ondrop=e=>{e.preventDefault();box.classList.remove('drop');addFiles(e.dataTransfer.files)};
+  addEventListener('mousedown',e=>{if(!box.contains(e.target))idle()});
+  addEventListener('beforeunload',e=>{if(list.length||written())e.preventDefault()});
   return {
+    keep,
     count:(pane,row)=>[...list,...sent].filter(c=>c.target&&c.target.pane===pane&&c.target.row===row).length,
-    start(pane,row){
+    paragraph(pane,row){
       keep();
-      const number=id=>Number(id.slice(4)),halves=$('.half:not(.void)',row),half=halves[halves.length-1].cloneNode(true);
-      $('.note',half).forEach(n=>n.remove());
-      const picture=$('img',half)[0],selection=pane.frame.contentDocument.getSelection();
-      const selected=selection&&selection.rangeCount&&row.contains(selection.anchorNode)?selection.toString().trim():'';
-      const section=$('.sec',pane.el).filter(b=>number(b.dataset.row)<=number(row.id)).pop();
-      const paragraph=[half.textContent.trim(),picture?'［画像 '+picture.dataset.src+' '+picture.alt+'］':''].filter(Boolean).join(' ');
-      target={pane,row:row.id,section:$('span',section)[0].textContent,paragraph:(row.classList.contains('del')?'［削除する段落］':'')+paragraph,selected};
-      $('.hit',pane.frame.contentDocument).forEach(x=>x.classList.remove('hit'));
-      row.classList.add('hit');
-      open();
+      const halves=$('.half:not(.void)',row);
+      pane.mark(row);
+      open(describe(pane,row,halves[halves.length-1],'',[]),rowBox(pane,row));
+    },
+    /** Opens the box next to the selection, at the mouse if it was made with one. */
+    selection(pane,x){
+      const d=pane.frame.contentDocument,s=d.getSelection();
+      if(offline||!s||!s.rangeCount||s.isCollapsed)return idle();
+      const range=s.getRangeAt(0),from=range.startContainer,start=(from.closest?from:from.parentElement).closest('.half');
+      if(!start)return idle();
+      // Rows have two columns. Only the one where the selection began is meant.
+      const column=[...start.parentNode.children].indexOf(start);
+      const parts=$('.row',d).filter(row=>range.intersectsNode(row)&&!row.closest('details:not([open])')).map(row=>{
+        const half=row.children[Math.min(column,row.children.length-1)],part=d.createRange();
+        part.selectNodeContents(half);
+        if(range.compareBoundaryPoints(Range.START_TO_START,part)>0)part.setStart(range.startContainer,range.startOffset);
+        if(range.compareBoundaryPoints(Range.END_TO_END,part)<0)part.setEnd(range.endContainer,range.endOffset);
+        return {row,half,part,text:part.toString().trim()};
+      }).filter(p=>p.text);
+      if(!parts.length)return idle();
+      const f=pane.frame.getBoundingClientRect(),rects=parts.flatMap(p=>[...p.part.getClientRects()]),last=rects[rects.length-1];
+      const at={left:f.left+(x===undefined?last.right:x)-24,top:f.top+Math.min(...rects.map(r=>r.top)),bottom:f.top+Math.max(...rects.map(r=>r.bottom))};
+      keep();
+      pane.mark(null);
+      open(describe(pane,parts[0].row,parts[0].half,parts.map(p=>p.text).join('\\n'),parts.map(p=>p.part)),at);
     },
   };
 })();
@@ -227,7 +308,7 @@ const setup=el=>{
     const rows=$('.row',d);
     if(marks.childElementCount!==rows.length)marks.replaceChildren(...rows.map(row=>{
       const mark=document.createElement('button');
-      mark.onclick=()=>comments.start(pane,row);
+      mark.onclick=()=>comments.paragraph(pane,row);
       return mark;
     }));
     rows.forEach((row,i)=>{
@@ -239,17 +320,54 @@ const setup=el=>{
       mark.title=mark.ariaLabel=count?'コメント '+count+' 件':'この段落にコメント';
     });
   };
-  const watch=()=>{setTheme(theme());fit();$('img',frame.contentDocument).forEach(i=>i.addEventListener('load',fit));new ResizeObserver(fit).observe(frame.contentDocument.body)};
-  frame.addEventListener('load',watch);
-  if(frame.contentDocument&&frame.contentDocument.readyState==='complete'&&frame.contentDocument.querySelector('.row'))watch();
+  const watchSelection=d=>{
+    let heard=false;
+    d.addEventListener('probe',()=>heard=true);
+    d.dispatchEvent(new Event('probe'));
+    if(heard){
+      // Later, because a click on selected text only clears the selection after this event.
+      d.addEventListener('mouseup',e=>setTimeout(()=>comments.selection(pane,e.clientX)));
+      d.addEventListener('keyup',e=>{if(e.key==='Shift')comments.selection(pane)});
+      return;
+    }
+    // Safari runs no listeners in a frame without scripts, so wait until the selection stays the same.
+    let before='',calm=0;
+    setInterval(()=>{
+      if(!el.offsetParent)return;
+      const now=String(d.getSelection());
+      calm=now===before?calm+1:0;
+      before=now;
+      if(calm===2)comments.selection(pane);
+    },250);
+  };
+  let watched=null;
+  const watch=()=>{
+    const d=frame.contentDocument;
+    if(watched===d)return;
+    watched=d;
+    setTheme(theme());fit();
+    watchSelection(d);
+    $('img',d).forEach(i=>i.addEventListener('load',fit));
+    new ResizeObserver(fit).observe(d.body);
+  };
+  // Not on load, which waits for every picture of the article.
+  const start=()=>{
+    const d=frame.contentDocument;
+    if(d&&d.readyState!=='loading'&&d.querySelector('.row'))watch();
+    else setTimeout(start,30);
+  };
+  start();
+  const mark=row=>{
+    $('.hit',frame.contentDocument).forEach(x=>x.classList.remove('hit'));
+    if(row)row.classList.add('hit');
+  };
   const jump=id=>{
     const d=frame.contentDocument,row=d.getElementById(id);
     if(!row)return;
     const folded=row.closest('details');
     if(folded)folded.open=true;
     fit();
-    $('.hit',d).forEach(x=>x.classList.remove('hit'));
-    row.classList.add('hit');
+    mark(row);
     const r=row.getBoundingClientRect();
     scrollTo({top:scrollY+frame.getBoundingClientRect().top+r.top-Math.max(60,(innerHeight-r.height)/2)});
   };
@@ -272,18 +390,23 @@ const setup=el=>{
     b.textContent=open?'変更のない段落をたたむ':'すべての段落を表示';
     fit();
   });
-  const pane={el,frame,fit,previous,next,jump};
+  const pane={el,frame,fit,previous,next,jump,mark};
   return pane;
 };
 const views=$('.view');
 panes.push(...$('.pane').map(setup));
 const tabs=$('[data-view]');
-const show=(elements,chosen)=>{elements.forEach(e=>e.hidden=e!==chosen);panes.forEach(p=>p.fit())};
+const show=(elements,chosen)=>{comments.keep();elements.forEach(e=>e.hidden=e!==chosen);panes.forEach(p=>p.fit())};
 views.forEach(view=>{
   const own=$('.pane',view);
   show(own,own[0]);
   $('.switch',view).forEach(b=>b.onclick=()=>show(own,own.find(p=>!p.contains(b))));
 });
+const reveal=pane=>{
+  const view=pane.el.closest('.view');
+  if(view.hidden)choose(views.indexOf(view));
+  if(pane.el.hidden)show($('.pane',view),pane.el);
+};
 const choose=i=>{tabs.forEach((t,k)=>t.setAttribute('aria-selected',k===i));show(views,views[i]);scrollTo({top:0})};
 tabs.forEach((t,i)=>t.onclick=()=>choose(i));
 choose(0);

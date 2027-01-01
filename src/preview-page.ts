@@ -64,7 +64,7 @@ const isNew = (view: PreviewView) =>
  */
 export function renderPreviewPage(page: PreviewPage): string {
   const several = page.views.length > 1;
-  const controls = `<button class="chip" id="comment-all">コメント</button><button class="chip" id="change-id" title="変更 ID をコピー">${esc(page.changeId)}</button><button class="chip" id="theme"></button>`;
+  const controls = `<button class="chip" id="comment-list">コメント一覧</button><button class="chip" id="change-id" title="変更 ID をコピー">${esc(page.changeId)}</button><button class="chip" id="theme"></button>`;
   const tabs = page.views.map((view, i) => {
     const alert = view.warnings.length
       ? `<em title="警告 ${view.warnings.length} 件">${view.warnings.length}</em>`
@@ -82,12 +82,13 @@ ${COMMENTS}
 `;
 }
 
-const COMMENTS = `<aside id="comments" aria-label="Claude へのコメント" hidden>
-<div class="heading"><b>Claude へのコメント</b><button class="close" aria-label="閉じる">×</button></div>
-<div class="body"><ol class="sent"></ol><ol class="list"></ol>
-<div class="write"><div class="target"></div><textarea rows="4" aria-label="コメント" placeholder="直してほしいことを書く。画像は貼り付けかドラッグでも入れられる"></textarea><div class="shots"></div>
-<div class="tools"><label class="chip">画像を選ぶ<input type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple></label><button class="chip add">ほかの場所にもコメントする</button></div></div></div>
-<div class="foot"><p role="status"></p><a class="newer" hidden>直したプレビューを開く</a><button class="send">Claude に送る</button></div></aside>`;
+const COMMENTS = `<aside id="comments" aria-label="コメント一覧" hidden>
+<div class="heading"><b>コメント一覧</b><button class="close" aria-label="閉じる">×</button></div>
+<div class="body"><p class="empty">まだコメントはありません。記事の文を選ぶか、段落の横の 💬 を押すと書けます。</p><ol class="sent"></ol><ol class="list"></ol><button class="chip whole">記事全体にコメントする</button></div></aside>
+<div id="write" role="dialog" aria-label="コメントを書く" hidden><div class="target"></div>
+<textarea rows="3" aria-label="コメント" placeholder="直してほしいことを書く（画像も貼れる）"></textarea><div class="shots"></div>
+<div class="tools"><label class="chip">画像<input type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple></label><button class="chip cancel">やめる</button><button class="chip main add" title="⌘ / Ctrl + Enter">追加</button></div></div>
+<div id="send" hidden><p role="status"></p><a class="newer" hidden>直したプレビューを開く</a><button class="send"></button></div>`;
 
 /** For text that is already in Zendesk, because pasting needs an article to paste into. */
 function renderCopy(page: PreviewPage, view: PreviewView): { button: string; steps: string } {
