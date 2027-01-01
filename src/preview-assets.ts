@@ -80,6 +80,8 @@ img{max-width:100%;height:auto;display:block;border:1px solid var(--line);border
 ins,del{color:var(--ink);text-decoration:none;border-radius:3px;padding:1px 2px}ins{background:var(--after-mark)}del{background:var(--before-mark)}
 .note{font-size:13px;line-height:1.6;margin-top:4px;color:var(--dim)}code{font:12px ui-monospace,Menlo,monospace}
 summary{list-style:none;cursor:pointer;background:var(--fold);color:var(--fold-ink);font-size:13px;padding:8px 24px 8px 38px;border-bottom:1px solid var(--line)}summary::-webkit-details-marker{display:none}summary:hover{text-decoration:underline}
+/* While the mouse is down, only the column where it went down can be selected. */
+:root:has(.half:first-child:active) .half+.half,:root:has(.half+.half:active) .half:first-child:not(:last-child){-webkit-user-select:none;user-select:none}
 details[open] .closed,details:not([open]) .opened{display:none}
 ::highlight(comment){background-color:var(--comment)}
 .hit{position:relative}.hit::after{content:"";position:absolute;inset:0;border:2px solid var(--focus);pointer-events:none}
@@ -128,7 +130,8 @@ const comments=(()=>{
     send.disabled=busy;
     send.hidden=!waiting&&!busy;
     send.textContent=busy?'送っています…':'Claude に送る（'+waiting+' 件）';
-    bar.hidden=send.hidden&&!status.textContent;
+    // Not while writing: it would cover the box.
+    bar.hidden=!box.hidden||send.hidden&&!status.textContent;
     toggle.textContent='コメント一覧'+(all?'（'+all+'）':'');
     highlight();
     panes.forEach(p=>p.fit());
@@ -276,7 +279,10 @@ const comments=(()=>{
     selection(pane,x){
       const d=pane.frame.contentDocument,s=d.getSelection();
       if(offline||!s||!s.rangeCount||s.isCollapsed)return idle();
-      const range=s.getRangeAt(0),from=range.startContainer,start=(from.closest?from:from.parentElement).closest('.half');
+      // Firefox makes one range for each part that can be selected.
+      const range=s.getRangeAt(0).cloneRange(),end=s.getRangeAt(s.rangeCount-1);
+      range.setEnd(end.endContainer,end.endOffset);
+      const from=s.anchorNode,start=(from.closest?from:from.parentElement).closest('.half');
       if(!start)return idle();
       // Rows have two columns. Only the one where the selection began is meant.
       const column=[...start.parentNode.children].indexOf(start);
@@ -293,6 +299,8 @@ const comments=(()=>{
       keep();
       pane.mark(null);
       open(describe(pane,parts[0].row,parts[0].half,parts.map(p=>p.text).join('\\n'),parts.map(p=>p.part)),at);
+      // The mark shows what was chosen, and the selection would also cover the other column.
+      if(pane.frame.contentWindow.Highlight)s.removeAllRanges();
     },
   };
 })();
@@ -304,6 +312,8 @@ const setup=el=>{
     const d=frame.contentDocument;
     if(!d||!d.body||!el.offsetParent)return;
     frame.style.height=Math.ceil(d.body.getBoundingClientRect().height)+'px';
+    const folds=$('details',d);
+    $('.unfold',el).forEach(b=>b.textContent=folds.length&&folds.every(f=>f.open)?'変更のない段落をたたむ':'すべての段落を表示');
     // Not inside the frame: some browsers run no listeners in a frame without scripts.
     const rows=$('.row',d);
     if(marks.childElementCount!==rows.length)marks.replaceChildren(...rows.map(row=>{
@@ -326,19 +336,24 @@ const setup=el=>{
     d.dispatchEvent(new Event('probe'));
     if(heard){
       // Later, because a click on selected text only clears the selection after this event.
-      d.addEventListener('mouseup',e=>setTimeout(()=>comments.selection(pane,e.clientX)));
-      d.addEventListener('keyup',e=>{if(e.key==='Shift')comments.selection(pane)});
+      let timer=0;
+      d.addEventListener('mouseup',e=>{timer=setTimeout(()=>{timer=0;comments.selection(pane,e.clientX)})});
+      // Shift is also released after a Shift+click, which the mouse event handles.
+      d.addEventListener('keyup',e=>{if(e.key==='Shift'&&!timer&&!d.getSelection().isCollapsed)comments.selection(pane)});
       return;
     }
     // Safari runs no listeners in a frame without scripts, so wait until the selection stays the same.
-    let before='',calm=0;
+    const state=()=>{const s=d.getSelection();return [s.anchorNode,s.anchorOffset,s.focusNode,s.focusOffset]};
+    let before=state(),calm=3;
     setInterval(()=>{
       if(!el.offsetParent)return;
-      const now=String(d.getSelection());
-      calm=now===before?calm+1:0;
+      const now=state(),held=d.querySelector('.half:active');
+      calm=!held&&now.every((v,i)=>v===before[i])?calm+1:0;
       before=now;
-      if(calm===2)comments.selection(pane);
-    },250);
+      if(calm!==2)return;
+      comments.selection(pane);
+      before=state();
+    },120);
   };
   let watched=null;
   const watch=()=>{
@@ -387,7 +402,6 @@ const setup=el=>{
   $('.unfold',el).forEach(b=>b.onclick=()=>{
     const all=$('details',frame.contentDocument),open=all.some(d=>!d.open);
     all.forEach(d=>d.open=open);
-    b.textContent=open?'変更のない段落をたたむ':'すべての段落を表示';
     fit();
   });
   const pane={el,frame,fit,previous,next,jump,mark};
