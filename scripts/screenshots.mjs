@@ -128,6 +128,20 @@ await Promise.all([
   (async () => save(await open(change.previewUrl, { colorScheme: 'dark' }), 'dark'))(),
   (async () => save(await open(languages.previewUrl), 'languages'))(),
   (async () => {
+    const page = await open(change.previewUrl);
+    const larger = page.locator('.zoom button').last();
+    while (await larger.isEnabled()) await larger.click();
+    // So that the picture shows no button under the mouse.
+    await page.mouse.move(0, 0);
+    await save(page, 'zoom');
+  })(),
+  (async () => {
+    const page = await open(change.previewUrl);
+    await page.locator('#show-keys').click();
+    await page.mouse.move(0, 0);
+    await save(page, 'keys');
+  })(),
+  (async () => {
     const page = await open(change.previewUrl, { height: 480 });
     await page.locator('.copy').click();
     await page.locator('.paste').waitFor();
