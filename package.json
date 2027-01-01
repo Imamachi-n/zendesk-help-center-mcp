@@ -1,6 +1,6 @@
 {
   "name": "zendesk-help-center-mcp",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "private": true,
   "description": "Local MCP server for reading and safely editing Zendesk Help Center articles",
   "license": "MIT",
@@ -16,6 +16,7 @@
   },
   "packageManager": "pnpm@10.33.0",
   "scripts": {
+    "configure": "pnpm build && node dist/index.js setup",
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
     "lint": "oxlint --deny-warnings",

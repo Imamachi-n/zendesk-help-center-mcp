@@ -36,7 +36,7 @@ export class LoginRequired extends Error {
   override readonly name = 'LoginRequired';
 
   constructor(reason: string) {
-    super(`${reason} Ask the user to run the "login" command of this server in a terminal.`);
+    super(`${reason} Tell the user, then call log_in to open the login page in their browser.`);
   }
 }
 
@@ -179,7 +179,12 @@ function waitForCode(state: string, onListening: () => void): Promise<string> {
       () => finish(() => reject(new Error('Timed out waiting for the login in the browser.'))),
       LOGIN_TIMEOUT_MS,
     );
-    server.once('error', (error) => finish(() => reject(error)));
+    server.once('error', (error: NodeJS.ErrnoException) => {
+      const busy = new Error(
+        'Another login is already waiting in the browser. Finish it or try again in 5 minutes.',
+      );
+      finish(() => reject(error.code === 'EADDRINUSE' ? busy : error));
+    });
     server.listen(CALLBACK_PORT, 'localhost', onListening);
   });
 }

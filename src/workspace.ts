@@ -31,6 +31,11 @@ export class Workspace {
   }
 
   async write(dir: string, files: Record<string, string>) {
+    // Drafts do not belong in the repository of whatever project happens to be open. A folder that
+    // was there before may be a repository of its own, so its .gitignore is left alone.
+    if (await mkdir(this.root, { recursive: true })) {
+      await writeFile(path.join(this.root, '.gitignore'), '*\n', 'utf8');
+    }
     await mkdir(dir, { recursive: true });
     await Promise.all(
       Object.entries(files).map(([name, text]) => writeFile(path.join(dir, name), text, 'utf8')),

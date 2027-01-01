@@ -19,6 +19,7 @@ Zendesk Help Center の記事を、Claude などの AI クライアントから�
 
 | ツール                | 内容                                                                              |
 | --------------------- | --------------------------------------------------------------------------------- |
+| `log_in`              | ブラウザで Zendesk のログイン画面を開く                                           |
 | `search_articles`     | 公開記事を検索する                                                                |
 | `list_sections`       | セクションの一覧を、上のカテゴリ名と一緒に返す                                    |
 | `get_article`         | 記事の全翻訳を手元に保存し、見出しとファイルの場所を返す                          |
@@ -31,52 +32,78 @@ Zendesk Help Center の記事を、Claude などの AI クライアントから�
 
 ## セットアップ
 
-Node.js 22 以上と pnpm が必要。
+公開記事を読んでプレビューするだけなら、2 だけでよい。下書きを保存するには、先に 1 が必要になる。
+
+### 1. OAuth クライアントを作る（Zendesk の管理者が、会社で 1 回だけ）
+
+管理センターの **アプリおよびインテグレーション > API > OAuth クライアント** で、次の内容のクライアントを追加する。
+
+| 項目               | 入れる値                                            |
+| ------------------ | --------------------------------------------------- |
+| 名前               | 好きな名前（ログインの画面に表示される）            |
+| クライアントの種類 | `Public`                                            |
+| リダイレクト URL   | `http://localhost:41573/callback`                   |
+| 許可するスコープ   | `hc:read` と `hc:write`（空にすると全部許可になる） |
+
+保存したら、**識別子**を使う人に伝える。識別子は秘密の情報ではない。シークレットは使わないので、控えなくてよい。
+
+### 2. インストールする（使う人が、パソコンごとに 1 回だけ）
+
+[Node.js](https://nodejs.org/) 22 以上と [pnpm](https://pnpm.io/installation) を入れてから、ターミナルで実行する。
 
 ```bash
+git clone https://github.com/Imamachi-n/zendesk-help-center-mcp.git
+cd zendesk-help-center-mcp
 pnpm install
-pnpm build
-claude mcp add zendesk-help-center \
-  --env ZENDESK_SUBDOMAIN=example \
-  -- node "$PWD/dist/index.js"
+pnpm configure
 ```
 
-| 環境変数                  | 必須 | 内容                                                                             |
-| ------------------------- | ---- | -------------------------------------------------------------------------------- |
-| `ZENDESK_SUBDOMAIN`       | ○    | `https://example.zendesk.com` の `example` の部分                                |
-| `ZENDESK_OAUTH_CLIENT_ID` |      | 下書きを読む・保存するときに必要。下の手順で作る OAuth クライアントの ID         |
-| `ZENDESK_HC_WORKSPACE`    |      | 作業ファイルの保存先。既定は、起動したディレクトリの下の `.zendesk-help-center/` |
+`pnpm configure` が次の 2 つを質問する。答えると、ブラウザでのログインと Claude Code への登録まで済む。
 
-既定の保存先を使うときは、そのプロジェクトの `.gitignore` に `.zendesk-help-center/` を足す。
+1. **Help Center の URL**: 例 `https://example.zendesk.com`
+2. **OAuth クライアントの識別子**: 1 で作ったもの。読むだけなら空のまま Enter を押す
 
-### ログイン（下書きを読む・保存するとき）
+Claude Code が入っていないパソコンでは、登録する代わりに設定の内容を表示する。使うアプリの MCP の設定に足す。
 
-1. Zendesk の管理者が、管理センターの「アプリおよびインテグレーション」から OAuth クライアントを作る
-   - 種類: パブリック（PKCE を使う。クライアントシークレットは使わない）
-   - リダイレクト URL: `http://localhost:41573/callback`
-   - 許可するスコープ: `hc:read` と `hc:write` だけ
-2. クライアントの ID を `ZENDESK_OAUTH_CLIENT_ID` に設定する
-3. ターミナルで次を実行し、ブラウザでログインして許可する
+### 3. 使ってみる
 
-```bash
-ZENDESK_SUBDOMAIN=example ZENDESK_OAUTH_CLIENT_ID=<クライアント ID> node dist/index.js login
-```
+Claude Code を開き直して、次のように頼む。
 
-トークンは OS のキーチェーンに保存し、期限が切れる前に自動で更新する。30 日使わないと、もう一度ログインが必要になる。
+> ヘルプセンターで「招待」の記事を探して
 
-Claude Code では、保存とアップロードの前に必ず確認が出るように、使うプロジェクトの `.claude/settings.json` に次を足す。
+## 困ったとき
 
-```json
-{
-  "permissions": {
-    "ask": ["mcp__zendesk-help-center__save_draft", "mcp__zendesk-help-center__upload_image"]
+| 症状                                        | 対処                                                                                           |
+| ------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| ログインの期限が切れた（30 日使わなかった） | Claude に「Zendesk にログインして」と頼む。ブラウザが開くので「許可」を押す                    |
+| `invalid_client` と出る                     | 識別子が違う。`pnpm configure` をやり直す                                                      |
+| リダイレクト URL のエラーが出る             | OAuth クライアントのリダイレクト URL が、1 の表と同じかを確かめる                              |
+| ツールが出てこない                          | Claude Code を開き直す。だめなら `claude mcp list` で `zendesk-help-center` があるかを確かめる |
+| 新しい版にしたい                            | `git pull && pnpm install && pnpm build` を実行し、Claude Code を開き直す                      |
+
+## 安全に使うために
+
+- **公開はできない。** このサーバーは、下書きと画像以外を Zendesk に書き込まない。ただし、ログインした人の権限そのものは変わらない。権限の面でも公開を防ぐには、公開の権限を持たない Zendesk ユーザーでログインする
+- **ログインの情報は OS のキーチェーンに保存する。** Claude には渡さない
+- **保存とアップロードの前に必ず確認を出す**には、Claude Code の設定（`~/.claude/settings.json`）に次を足す
+
+  ```json
+  {
+    "permissions": {
+      "ask": ["mcp__zendesk-help-center__save_draft", "mcp__zendesk-help-center__upload_image"]
+    }
   }
-}
-```
+  ```
 
-### 公開できないことの範囲
+## 設定
 
-このサーバーは、下書き以外の書き込みを送らない。ただし、保存したトークン自体は、ログインした人と同じ権限で Help Center を変更できる。公開を権限の面でも防ぐには、公開の権限を持たない Zendesk ユーザーでログインする。
+`pnpm configure` が設定するので、ふだんは触らなくてよい。
+
+| 環境変数                  | 内容                                                                                           |
+| ------------------------- | ---------------------------------------------------------------------------------------------- |
+| `ZENDESK_SUBDOMAIN`       | 必須。`https://example.zendesk.com` の `example` の部分                                        |
+| `ZENDESK_OAUTH_CLIENT_ID` | OAuth クライアントの識別子。下書きを読む・保存するときに必要                                   |
+| `ZENDESK_HC_WORKSPACE`    | 作業ファイルの保存先。既定は、開いているプロジェクトの `.zendesk-help-center/`（Git の対象外） |
 
 ## 編集の流れ
 

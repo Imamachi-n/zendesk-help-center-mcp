@@ -28,6 +28,7 @@ Zendesk Help Center の記事を編集するローカル MCP サーバー。使�
 | `src/articles.ts`       | 各ツールの処理                                      |
 | `src/zendesk.ts`        | Help Center API の呼び出しと応答の検証              |
 | `src/auth.ts`           | OAuth のログインとトークンの更新                    |
+| `src/setup.ts`          | `pnpm configure` の質問と、Claude Code への登録     |
 | `src/diff.ts`           | 記事を段落などの単位に分け、差分を計算する          |
 | `src/translation.ts`    | 原文と翻訳の段落を対応させ、訳し漏れを探す          |
 | `src/html.ts`           | 見出し・画像・リンクの抽出と警告                    |

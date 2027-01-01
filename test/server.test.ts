@@ -8,6 +8,7 @@ import { parse } from 'node-html-parser';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Articles } from '../src/articles.js';
 import { createServer } from '../src/server.js';
+import { Workspace } from '../src/workspace.js';
 import { ZendeskClient } from '../src/zendesk.js';
 import { FakeZendesk } from './fake-zendesk.js';
 
@@ -15,6 +16,7 @@ let zendesk: FakeZendesk;
 let workspace: string;
 let client: Client;
 let token: string | undefined;
+let logins: number;
 
 beforeEach(async () => {
   zendesk = new FakeZendesk();
@@ -26,9 +28,14 @@ beforeEach(async () => {
     { subdomain: 'example', workspace, clientId: 'client' },
     new ZendeskClient('example', { fetch: zendesk.fetch, accessToken: async () => token }),
   );
+  logins = 0;
+  const login = async () => {
+    logins++;
+    token = 'token';
+  };
   const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
   client = new Client({ name: 'test', version: '0' });
-  await createServer(articles).connect(serverSide);
+  await createServer(articles, login).connect(serverSide);
   await client.connect(clientSide);
 });
 
@@ -76,6 +83,7 @@ it('offers no tool to publish, unpublish, archive or delete', async () => {
     'check_locales',
     'get_article',
     'list_sections',
+    'log_in',
     'preview_change',
     'preview_languages',
     'preview_new_article',
@@ -110,6 +118,19 @@ describe('get_article', () => {
   it('reports requested locales that do not exist', async () => {
     const result = await ok('get_article', { article_id: 100, locales: ['ja', 'th'] });
     expect(result.notFound).toEqual(['th']);
+  });
+
+  it('ignores its files in Git, but only in a folder that it made itself', async () => {
+    const files = { 'a.html': 'a' };
+    const made = path.join(workspace, 'made');
+    await new Workspace(made).write(path.join(made, '1'), files);
+    expect(await readFile(path.join(made, '.gitignore'), 'utf8')).toBe('*\n');
+
+    const existing = path.join(workspace, 'existing');
+    await mkdir(existing);
+    await writeFile(path.join(existing, '.gitignore'), 'dist\n');
+    await new Workspace(existing).write(path.join(existing, '1'), files);
+    expect(await readFile(path.join(existing, '.gitignore'), 'utf8')).toBe('dist\n');
   });
 
   it('leaves edited files alone when fetched again', async () => {
@@ -413,8 +434,14 @@ describe('save_draft', () => {
   it('asks for a login instead of writing anonymously', async () => {
     const { changeId } = await previewNew();
     token = undefined;
-    expect(await fails('save_draft', { change_id: changeId })).toContain('needs a Zendesk login');
+    const message = await fails('save_draft', { change_id: changeId });
+    expect(message).toContain('needs a Zendesk login');
+    expect(message).toContain('log_in');
     expect(zendesk.writes).toEqual([]);
+
+    expect(await ok('log_in', {})).toEqual({ loggedIn: true });
+    expect(logins).toBe(1);
+    await save(changeId);
   });
 });
 
