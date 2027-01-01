@@ -80,7 +80,7 @@ export function renderPreviewPage(page: PreviewPage): string {
 <meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,"><title>${title} の変更</title><style>${PAGE_CSS}</style></head>
 <body>
 <header class="bar">${several ? `<div class="tabs" role="tablist" aria-label="言語">${tabs.join('')}</div>` : `<div class="about"><h1 title="${title}">${title}</h1>${facts[0] ?? ''}</div>`}
-<div class="actions"><button class="chip" id="comment-list" aria-label="コメント一覧">${ICONS.comment}<span>コメント一覧</span><em></em></button><button class="chip" id="theme">${ICONS.moon}${ICONS.sun}</button>${pasteable ? `<button class="chip main copy">${ICONS.copy}<span>Zendesk 用にコピー</span></button>` : ''}</div>
+<div class="actions"><button class="chip" id="comment-list" aria-label="コメント一覧">${ICONS.comment}<span>コメント一覧</span><em></em></button><div class="zoom" role="group" aria-label="文字の大きさと間隔"><button class="chip" data-key="-" aria-label="小さくする" title="文字と間隔を小さくする（${MOD}-）">−</button><button class="chip reset" data-key="0" title="100% に戻す（${MOD}0）"></button><button class="chip" data-key="+" aria-label="大きくする" title="文字と間隔を大きくする（${MOD}+）">+</button></div><button class="chip icon" id="show-keys" data-key="/" aria-label="ショートカットキー" title="ショートカットキー（${MOD}/）">${ICONS.keyboard}</button><button class="chip icon" id="theme">${ICONS.moon}${ICONS.sun}</button>${pasteable ? `<button class="chip main copy">${ICONS.copy}<span>Zendesk 用にコピー</span></button>` : ''}</div>
 ${pasteable ? page.views.map((view) => renderPasteSteps(page, view)).join('\n') : ''}</header>
 ${page.views
   .map((view, i) => {
@@ -92,9 +92,14 @@ ${page.views
   })
   .join('\n')}
 ${COMMENTS}
+${KEYS}
 <script>${PAGE_SCRIPT}</script></body></html>
 `;
 }
+
+// The page is shown on the computer that makes it.
+const MAC = process.platform === 'darwin';
+const MOD = MAC ? '⌥' : 'Alt + ';
 
 const icon = (paths: string, name = '') =>
   `<svg class="${name}" viewBox="0 0 24 24" aria-hidden="true">${paths}</svg>`;
@@ -115,6 +120,9 @@ const ICONS = {
   remove: icon('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/>'),
   spread: icon('<path d="M12 9.5V2M8 6l4-4 4 4M12 14.5V22M8 18l4 4 4-4"/>', 'spread'),
   fold: icon('<path d="M12 1.5V9M8 5l4 4 4-4M12 22.5V15M8 19l4-4 4 4"/>', 'fold'),
+  keyboard: icon(
+    '<rect x="2" y="5.5" width="20" height="13" rx="2"/><path d="M5.5 10h1.5M9.3 10h1.5M13.2 10h1.5M17 10h1.5M8 14.5h8"/>',
+  ),
   moon: icon('<path d="M20.5 14.5A8.5 8.5 0 1 1 9.5 3.5a7 7 0 0 0 11 11z"/>', 'moon'),
   sun: icon(
     '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
@@ -128,8 +136,41 @@ const COMMENTS = `<aside id="comments" aria-label="コメント一覧" hidden>
 <template id="own"><div class="own"><button class="chip">${ICONS.edit}編集</button><button class="chip">${ICONS.remove}削除</button></div></template>
 <div id="write" role="dialog" aria-label="コメントを書く" hidden><div class="target"></div>
 <textarea rows="3" aria-label="コメント" placeholder="直してほしいことを書く（画像も貼れる）"></textarea><div class="shots"></div>
-<div class="tools"><label class="chip">${ICONS.picture}画像<input type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple></label><button class="chip cancel">キャンセル</button><button class="chip main add" title="⌘ / Ctrl + Enter">追加</button></div></div>
+<div class="tools"><label class="chip">${ICONS.picture}画像<input type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple></label><button class="chip cancel">キャンセル</button><button class="chip main add" title="${MAC ? '⌘' : 'Ctrl + '}Enter">追加</button></div></div>
 <div id="send" hidden><p role="status"></p><a class="newer" hidden>直したプレビューを開く</a><button class="send"></button></div>`;
+
+const OPTION = MAC ? '⌥ option' : 'Alt';
+const SHORTCUTS: [group: string, keys: [what: string, ...keys: string[]][]][] = [
+  [
+    '移動',
+    [
+      ['次の変更・要確認へ', OPTION, '↓'],
+      ['前の変更・要確認へ', OPTION, '↑'],
+    ],
+  ],
+  [
+    '文字の大きさと間隔',
+    [
+      ['大きくする', OPTION, '+'],
+      ['小さくする', OPTION, '-'],
+      ['100% に戻す', OPTION, '0'],
+    ],
+  ],
+  [
+    'コメント',
+    [
+      ['書いたコメントを追加する', MAC ? '⌘ command' : 'Ctrl', 'Enter'],
+      ['何も書いていない入力欄を閉じる', 'Esc'],
+    ],
+  ],
+  ['この一覧', [['開く・閉じる', OPTION, '/']]],
+];
+const KEYS = `<dialog id="keys" aria-labelledby="keys-title"><div class="sheet"><div class="heading"><b id="keys-title">ショートカットキー</b><button class="close" aria-label="閉じる">×</button></div>
+${SHORTCUTS.map(
+  ([group, rows]) =>
+    `<section><h2>${group}</h2><dl>${rows.map(([what, ...keys]) => `<div><dt>${what}</dt><dd>${keys.map((key) => `<kbd>${key}</kbd>`).join('')}</dd></div>`).join('')}</dl></section>`,
+).join('\n')}
+<p>文字の入力中は、${OPTION} の操作は使えない。</p></div></dialog>`;
 
 const editorUrl = (page: PreviewPage, locale: string) =>
   `${page.baseUrl}knowledge/articles/${page.articleId}/${locale}`;
@@ -212,7 +253,7 @@ function renderPane(pane: Pane, switchable: boolean, note: string): string {
   const total = pane.stops.filter((s) => s.label).length;
   const columns = pane.columns.map((c) => `<span class="${c.className}">${c.text}</span>`).join('');
   return `<div class="pane"><div class="wrap"><nav class="side" aria-label="${pane.name}">
-<div class="nav"><b>${pane.name}</b><span class="position">${total ? `${total} か所` : `${pane.noun}なし`}</span><button class="previous" aria-label="前へ" title="前へ（p）">↑</button><button class="next" aria-label="次へ" title="次へ（n）">↓</button></div>
+<div class="nav"><b>${pane.name}</b><span class="position">${total ? `${total} か所` : `${pane.noun}なし`}</span><button class="previous" data-key="ArrowUp" aria-label="前へ" title="前へ（${MOD}↑）">↑</button><button class="next" data-key="ArrowDown" aria-label="次へ" title="次へ（${MOD}↓）">↓</button></div>
 <ol>${renderOutline(pane.stops)}</ol></nav>
 <main><div class="cols">${columns}<div class="buttons">${switchable ? `<button class="chip switch">${pane.other}</button>` : ''}${pane.folds ? `<button class="chip unfold">${ICONS.spread}${ICONS.fold}<span>すべての段落を表示</span></button>` : ''}</div></div>
 ${note}${pane.frame}</main></div></div>`;

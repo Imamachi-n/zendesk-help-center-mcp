@@ -1,6 +1,6 @@
 {
   "name": "zendesk-help-center-mcp",
-  "version": "0.10.0",
+  "version": "0.11.0",
   "private": true,
   "description": "Local MCP server for reading and safely editing Zendesk Help Center articles",
   "license": "MIT",

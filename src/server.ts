@@ -65,7 +65,7 @@ export function createServer(
   openPreview?: (url: string) => void,
 ): McpServer {
   const server = new McpServer(
-    { name: 'zendesk-help-center', version: '0.10.0' },
+    { name: 'zendesk-help-center', version: '0.11.0' },
     {
       instructions: [
         'Reads Zendesk Help Center articles, previews edits and saves them as drafts. It cannot publish.',

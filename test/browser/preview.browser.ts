@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, realpath, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { chromium, firefox, webkit, type Browser, type Page } from 'playwright';
+import { chromium, firefox, webkit, type Browser, type Locator, type Page } from 'playwright';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { Articles } from '../../src/articles.js';
 import { ZendeskClient } from '../../src/zendesk.js';
@@ -623,6 +623,170 @@ describe(name, () => {
     await click(FIRST);
     await page.locator('#theme').click();
     expect(await framed()).toBe(1);
+  });
+
+  it('makes the words and the space around them larger, and remembers it', async () => {
+    const frame = page.frameLocator('iframe');
+    const [smaller, reset, larger] = [0, 1, 2].map((i) => page.locator('.zoom button').nth(i));
+    const height = async (row: Locator) => (await row.boundingBox())!.height;
+    const sizes = async () => ({
+      article: await height(frame.locator('.row:has(h2)').first()),
+      outline: await height(page.locator('.sec').first()),
+      bar: await height(page.locator('.bar')),
+    });
+    const before = await sizes();
+    for (const zoom of ['110%', '125%', '150%']) {
+      await larger!.click();
+      expect(await reset!.textContent()).toBe(zoom);
+    }
+    const after = await sizes();
+    expect(after.article / before.article).toBeCloseTo(1.5, 1);
+    expect(after.outline / before.outline).toBeCloseTo(1.5, 1);
+    expect(after.bar).toBe(before.bar);
+
+    await page.reload({ waitUntil: 'commit' });
+    await ready();
+    expect(await sizes()).toEqual(after);
+
+    expect(await larger!.isDisabled()).toBe(true);
+    // Nothing is cut off: the frame is as high as the article, and the page not wider than the window.
+    expect(
+      await page.evaluate(() => {
+        const frame = document.querySelector('iframe')!;
+        const body = frame.contentDocument!.body;
+        return [
+          frame.offsetHeight - Math.ceil(body.getBoundingClientRect().height),
+          Math.max(0, document.documentElement.scrollWidth - innerWidth),
+        ];
+      }),
+    ).toEqual([0, 0]);
+
+    await reset!.click();
+    expect(await sizes()).toEqual(before);
+    await smaller!.click();
+    await smaller!.click();
+    expect(await smaller!.isDisabled()).toBe(true);
+  });
+
+  it.each([
+    ['', false],
+    [' where the frame runs no listeners', true],
+  ])('has keys for its buttons, also after a click on the article%s', async (_, unheard) => {
+    preview = await edit('追加。', '終わりです。');
+    await page.goto(preview.previewUrl!, { waitUntil: 'commit' });
+    await ready();
+    if (unheard) await withoutListeners();
+    const key = (k: string) => page.keyboard.press(`Alt+${k}`);
+    const zoom = () => page.locator('.zoom .reset').textContent();
+    const position = () => page.locator('.position:visible').textContent();
+
+    await key('ArrowDown');
+    expect(await position()).toBe('1 / 2');
+    const { x, y } = await at(SECOND, RIGHT, 'start');
+    await page.mouse.click(x, y, { delay: 150 });
+    // Without listeners, the page reacts to a click only after a quarter of a second.
+    await page.waitForTimeout(400);
+    await key('ArrowDown');
+    expect(await position()).toBe('2 / 2');
+    await key('ArrowUp');
+    expect(await position()).toBe('1 / 2');
+    // Where + is on an English and on a Japanese keyboard.
+    await key('Equal');
+    await key('Shift+Semicolon');
+    expect(await zoom()).toBe('125%');
+    await key('Minus');
+    expect(await zoom()).toBe('110%');
+    // The browser keeps its own keys.
+    const taken = await page.evaluate(() =>
+      ['Equal', 'Minus', 'Digit0', 'ArrowDown', 'Slash'].filter(
+        (code) =>
+          !document.body.dispatchEvent(
+            new KeyboardEvent('keydown', { code, metaKey: true, cancelable: true, bubbles: true }),
+          ),
+      ),
+    );
+    expect(taken).toEqual([]);
+    expect(await zoom()).toBe('110%');
+    // Without the other key, these are only letters.
+    await page.keyboard.type('+-0/');
+    expect(await zoom()).toBe('110%');
+
+    await page.locator('#comment-list').click();
+    await page.locator('.whole').click();
+    await key('ArrowDown');
+    expect(await position()).toBe('1 / 2');
+    await key('Minus');
+    expect(await zoom()).toBe('110%');
+    await page.locator('#write .cancel').click();
+    await key('Digit0');
+    expect(await zoom()).toBe('100%');
+  });
+
+  it.each([1440, 390])('moves nothing when it says that it copied, %i px wide', async (width) => {
+    await page.setViewportSize({ width, height: 800 });
+    const places = () =>
+      page.locator('.actions button:visible').evaluateAll((all) =>
+        all.map((e) => {
+          const { x, width } = e.getBoundingClientRect();
+          return [Math.round(x), Math.round(width)];
+        }),
+      );
+    const before = await places();
+    await page.locator('.copy').click();
+    expect(await page.locator('.copy').textContent()).toBe('コピーしました');
+    expect(await places()).toEqual(before);
+    await expect
+      .poll(() => page.locator('.copy').textContent(), { timeout: 4_000 })
+      .toBe('Zendesk 用にコピー');
+    expect(await places()).toEqual(before);
+  });
+
+  it('shows the list of its keys', async () => {
+    const list = page.locator('#keys');
+    await page.locator('#show-keys').click();
+    expect(await list.locator('kbd').count()).toBe(15);
+    await page.keyboard.press('Escape');
+    expect(await list.isVisible()).toBe(false);
+    for (const shown of [true, false, true]) {
+      await page.keyboard.press('Alt+Slash');
+      expect(await list.isVisible()).toBe(shown);
+    }
+    await page.mouse.click(20, 400);
+    expect(await list.isVisible()).toBe(false);
+  });
+
+  it('keeps what is being read in place while the size changes', async () => {
+    const larger = page.locator('.zoom button').last();
+    await page.setViewportSize({ width: 1440, height: 400 });
+    await page.locator('.unfold').click();
+    const top = async (row: Locator) => (await row.boundingBox())!.y;
+    const read = page.frameLocator('iframe').locator('.row', { hasText: '変えていない段落 0' });
+    const { y, height } = (await page.locator('.cols').boundingBox())!;
+    await page.evaluate((by) => scrollBy(0, by), (await top(read)) - y - height);
+    expect(Math.abs((await top(read)) - y - height)).toBeLessThan(1);
+    for (let i = 0; i < 3; i++) await larger.click();
+    // Less than a third of a line: the row above, whose end is at the edge, may be the one that is held.
+    expect(Math.abs((await top(read)) - y - height)).toBeLessThan(8);
+
+    await page.locator('.zoom .reset').click();
+    await page.locator('.change').first().click();
+    const chosen = page.frameLocator('iframe').locator('.hit');
+    const before = await top(chosen);
+    await larger.click();
+    expect(Math.abs((await top(chosen)) - before)).toBeLessThan(3);
+  });
+
+  it('moves the box for a comment along with its text when the size changes', async () => {
+    await select(RIGHT);
+    await page.locator('#write textarea').fill('書きかけ');
+    const gap = async () => {
+      const text = await at(SECOND, RIGHT, 'end');
+      return (await page.locator('#write').boundingBox())!.y - text.y;
+    };
+    const before = await gap();
+    for (let i = 0; i < 3; i++) await page.locator('.zoom button').last().click();
+    expect(Math.abs((await gap()) - before)).toBeLessThan(15);
+    expect(await page.locator('#write textarea').inputValue()).toBe('書きかけ');
   });
 
   it('keeps the title and the buttons in place while scrolling', async () => {

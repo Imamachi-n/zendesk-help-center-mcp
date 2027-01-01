@@ -7,7 +7,7 @@ const COLORS = `
 --before:#35201a;--before-ink:#ff8a6b;--after:#1a2a3d;--after-ink:#8fbff5}`;
 
 export const PAGE_CSS = `${COLORS}
-:root{--bar:56px;--stay:var(--bar);--act:var(--after-ink);--act-on:#083a75;--act-ink:#fff}
+:root{--zoom:1;--bar:56px;--stay:var(--bar);--act:var(--after-ink);--act-on:#083a75;--act-ink:#fff}
 :root[data-theme=dark]{--act-on:#b0d2f9;--act-ink:#10233a}
 *{box-sizing:border-box}[hidden]{display:none!important}
 body{margin:0;font:14px/1.6 system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;color:var(--ink);background:var(--paper);-webkit-font-smoothing:antialiased}
@@ -22,10 +22,11 @@ h1{margin:0;font-size:18px;line-height:1.4;letter-spacing:.01em}h1,.facts{min-wi
 .tabs em{margin-left:8px;color:var(--before-ink);font-style:normal;font-size:13px;font-weight:700}
 .chip{min-height:30px;padding:0 12px;border:0;border-radius:3px;background:none;color:var(--ink);font-size:13px}.chip:hover{background:var(--fold)}
 .main{background:var(--act);color:var(--act-ink);font-weight:700}.main:hover{background:var(--act-on)}
-.actions{display:flex;gap:4px;align-items:center}.actions button{display:inline-flex;gap:7px;align-items:center;min-height:32px;white-space:nowrap}.actions .main{margin-left:12px;padding:0 14px}
+.actions{display:flex;gap:4px;align-items:center}.actions button{display:inline-flex;gap:7px;align-items:center;min-height:32px;white-space:nowrap}.actions .main{justify-content:center;margin-left:12px;padding:0 14px}
 .actions em{color:var(--before-ink);font-style:normal;font-size:14px;font-weight:700;line-height:20px}.actions em:empty{display:none}
 svg{flex-shrink:0;width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8}
-#theme{justify-content:center;width:38px;padding:0}#theme svg{width:18px;height:18px}
+.zoom{display:flex;align-items:center}.zoom button{justify-content:center;min-width:30px;padding:0 4px;font-variant-numeric:tabular-nums}.zoom .reset{min-width:46px}.zoom button:disabled{background:none;color:var(--dim);opacity:.5;cursor:default}
+.icon{justify-content:center;width:38px;padding:0}.icon svg{width:18px;height:18px}
 :root[data-theme=dark] .moon,:root:not([data-theme=dark]) .sun{display:none}
 .unfold{display:inline-flex;gap:6px;align-items:center}.unfold:not(.open) .fold,.unfold.open .spread{display:none}
 .top{position:sticky;top:var(--bar);z-index:5;display:flex;gap:20px;align-items:center;height:calc(var(--stay) - var(--bar));padding:0 20px;background:var(--paper)}.top .facts{flex-shrink:0}
@@ -33,13 +34,14 @@ svg{flex-shrink:0;width:16px;height:16px;fill:none;stroke:currentColor;stroke-wi
 .original{display:inline-flex;gap:5px;align-items:center;color:var(--ink);text-decoration-thickness:1px;text-underline-offset:3px}.original svg{width:13px;height:13px}
 .warns{display:flex;flex-wrap:wrap;gap:2px 16px;margin:8px 0 4px;padding:5px 12px;border:1.5px solid var(--before-ink);font-size:13px}.warns b{color:var(--before-ink)}
 .warns ul{flex:1 1 320px;margin:0;padding:0;list-style:none;overflow-wrap:anywhere}
-.wrap{display:grid;grid-template-columns:216px minmax(0,1fr);gap:20px;padding:0 20px}
+/* The outline needs more room for larger words, but most of the page is for the article. */
+.wrap{display:grid;grid-template-columns:max(216px,min(216px*var(--zoom),24vw)) minmax(0,1fr);gap:20px;padding:0 20px}
 .side{position:sticky;top:var(--stay);align-self:start;height:calc(100vh - var(--stay));overflow:auto;overscroll-behavior:contain;padding-bottom:24px}
 /* As high as .cols, so that the lines of both go on across the page. */
 .nav,.cols{height:34px;border-bottom:1px solid var(--ink);background:var(--paper);font-size:13px}
 .nav{position:sticky;top:0;z-index:1;display:flex;gap:6px;align-items:center;margin-bottom:4px;border-top:3px solid var(--ink);font-variant-numeric:tabular-nums}
 .nav b{margin-right:auto}.nav span{color:var(--dim);font-size:12px}.nav button{width:26px;height:26px;border:0;border-radius:3px;background:none}.nav button:hover{background:var(--fold)}
-.side ol{list-style:none;margin:0;padding:0}.side ol ol{margin-bottom:4px}
+.side>ol{zoom:var(--zoom)}.side ol{list-style:none;margin:0;padding:0}.side ol ol{margin-bottom:4px}
 .side li button{display:flex;gap:8px;width:100%;min-height:24px;padding:2px 6px;text-align:left;border:0;background:none;font-size:13px;line-height:20px}.side li button:hover{background:var(--fold)}
 .side li button span{min-width:0;overflow-wrap:anywhere}
 .side li .sec{justify-content:space-between;align-items:center;padding-inline:0;color:var(--dim)}.side li .has{color:var(--ink);font-weight:700}
@@ -47,9 +49,13 @@ svg{flex-shrink:0;width:16px;height:16px;fill:none;stroke:currentColor;stroke-wi
 .side li .change{align-items:baseline}.change b{flex-shrink:0;min-width:30px;color:var(--dim);font-size:12px}.change.add b,.change ins{color:var(--after-ink)}.change.del b,.change del{color:var(--before-ink)}.change ins{text-decoration:none}
 .change span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.side .change[aria-current=true]{background:var(--fold)}.change[aria-current=true] span{font-weight:600}
 .cols{position:sticky;top:var(--stay);z-index:4;display:flex;font-weight:700}
-.cols>span{flex:1;display:flex;align-items:center;padding:0 12px 0 24px;border-top:3px solid var(--ink)}.cols>span+span{box-shadow:inset 1px 0 var(--line)}.cols .from{border-color:var(--before-ink);color:var(--before-ink)}.cols .to{border-color:var(--after-ink);color:var(--after-ink)}.cols .buttons{position:absolute;right:0;top:5px;display:flex;gap:6px;font-weight:400}.cols .chip{min-height:26px}
+.cols>span{flex:1;display:flex;align-items:center;padding:0 12px 0 calc(24px*var(--zoom));border-top:3px solid var(--ink)}.cols>span+span{box-shadow:inset 1px 0 var(--line)}.cols .from{border-color:var(--before-ink);color:var(--before-ink)}.cols .to{border-color:var(--after-ink);color:var(--after-ink)}.cols .buttons{position:absolute;right:0;top:5px;display:flex;gap:6px;font-weight:400}.cols .chip{min-height:26px}
 iframe{display:block;width:100%;border:0;height:80vh;background:var(--paper)}
 #write,#send,.paste{background:var(--paper);border:1px solid var(--ink);border-radius:3px;box-shadow:0 6px 24px #0000001f;font-size:13px}
+/* Clicks on the padding must not count as clicks beside the dialog, so the padding is inside. */
+#keys{width:min(420px,calc(100vw - 24px));max-height:calc(100vh - 24px);padding:0;border:1px solid var(--ink);border-radius:3px;background:var(--paper);color:var(--ink);box-shadow:0 6px 24px #0000001f;font-size:13px}#keys::backdrop{background:#00000059}
+.sheet{padding:10px 20px 16px}.sheet .heading{display:flex;align-items:center;justify-content:space-between;margin-right:-10px;font-size:15px}.sheet h2{margin:12px 0 2px;color:var(--dim);font-size:12px}.sheet dl{margin:0;border-top:1px solid var(--line)}.sheet dl div{display:flex;gap:16px;align-items:center;justify-content:space-between;padding:5px 0;border-bottom:1px solid var(--line)}.sheet dd{display:flex;gap:4px;flex-shrink:0;margin:0}.sheet p{margin:12px 0 0;color:var(--dim);font-size:12px}
+kbd{display:inline-block;min-width:26px;padding:1px 7px;border:1px solid var(--dim);border-radius:3px;background:var(--fold);font:13px/20px system-ui,sans-serif;text-align:center}
 .close{width:34px;height:34px;border:0;border-radius:3px;background:none;font-size:18px}.close:hover{background:var(--fold)}
 .paste{position:absolute;right:12px;top:calc(100% + 8px);width:min(440px,calc(100vw - 24px));padding:12px 44px 14px 16px}.paste .close{position:absolute;right:6px;top:6px}/* Catches clicks on the frame, which the page does not hear. It lies behind the buttons of the bar. */
 .bar:has(.paste:not([hidden]))::before{content:"";position:fixed;inset:0;z-index:-1}
@@ -71,14 +77,14 @@ textarea{display:block;width:100%;resize:vertical;padding:10px;border:1px solid 
 :root{--bar:76px}:root:has(.tabs){--stay:var(--bar)}
 .bar:has(.about){display:grid;grid-template:48px 20px/minmax(0,1fr) auto;gap:0 12px;align-content:start}.about{display:contents}.about .facts{grid-area:2/1/auto/-1}.facts{gap:14px;overflow-x:auto;scrollbar-width:none}
 .top{position:static;display:block;height:auto;padding:4px 16px 8px}}
-@media(max-width:700px){.actions>button:not(.said)>span{display:none}.tabs em span{display:none}.actions .main{margin-left:4px;padding:0 12px}}
+@media(max-width:700px){.zoom .reset{display:none}.actions>button:not(.said)>span{display:none}.tabs em span{display:none}.actions .main{margin-left:4px;padding:0 12px}}
 /* By the width of the article and not of the window, as in the frame: the comments also make it narrower. */
 main{container-type:inline-size}@container(max-width:640px){.cols>span{padding-left:0}.cols>span+span{display:none}.cols .from{border-image:linear-gradient(90deg,var(--before-ink) 50%,var(--after-ink) 50%) 1;font-size:0}.cols .from::after{content:"− 変更前　+ 変更後";font-size:13px;color:var(--ink)}}
 `;
 
 export const ARTICLE_CSS = `${COLORS}
 *{box-sizing:border-box}html{overflow:hidden}
-body{display:flow-root;margin:0;background:var(--paper);color:var(--ink);font:14px/20px system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;overflow-wrap:anywhere;-webkit-font-smoothing:antialiased}
+body{zoom:var(--zoom);display:flow-root;margin:0;background:var(--paper);color:var(--ink);font:14px/20px system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;overflow-wrap:anywhere;-webkit-font-smoothing:antialiased}
 .row{display:grid;grid-template-columns:1fr 1fr}.new .row{grid-template-columns:1fr}
 .half{position:relative;min-width:0;padding:3px 12px 3px 24px}.half+.half{border-left:1px solid var(--line)}
 /* Only a whole paragraph gets a background. Where a few words changed, the marks on the words are enough. */
@@ -120,7 +126,7 @@ details[open] .closed,details:not([open]) .opened{display:none}
 export const PAGE_SCRIPT = `
 const $=(s,r=document)=>[...r.querySelectorAll(s)];
 const KEY='zendesk-help-center-preview-theme',system=matchMedia('(prefers-color-scheme: dark)'),themeButton=document.getElementById('theme');
-const saved=()=>{try{return localStorage.getItem(KEY)}catch{return null}};
+const saved=(key=KEY)=>{try{return localStorage.getItem(key)}catch{return null}};
 const theme=()=>document.documentElement.dataset.theme;
 const setTheme=value=>{
   [document,...$('iframe').map(f=>f.contentDocument)].forEach(d=>{if(d&&d.documentElement)d.documentElement.dataset.theme=value});
@@ -132,6 +138,30 @@ themeButton.onclick=()=>{
   try{localStorage.setItem(KEY,theme())}catch{}
 };
 system.addEventListener('change',()=>{if(!saved())setTheme(system.matches?'dark':'light')});
+
+// No more than this: in two columns, the cells of a table would hold one letter in each line.
+const ZOOM_KEY='zendesk-help-center-preview-zoom',ZOOMS=[80,90,100,110,125,150];
+const [smaller,reset,larger]=$('.zoom button');
+let zoom=ZOOMS.find(z=>z===Number(saved(ZOOM_KEY)))||100;
+const showZoom=()=>{
+  [document,...$('iframe').map(f=>f.contentDocument)].forEach(d=>{if(d&&d.documentElement)d.documentElement.style.setProperty('--zoom',zoom/100)});
+  reset.textContent=zoom+'%';
+  smaller.disabled=zoom===ZOOMS[0];
+  larger.disabled=zoom===ZOOMS[ZOOMS.length-1];
+};
+showZoom();
+const setZoom=value=>{
+  const back=panes.find(p=>p.el.offsetParent).hold();
+  zoom=value;
+  showZoom();
+  panes.forEach(p=>p.fit());
+  back();
+  comments.follow();
+  try{localStorage.setItem(ZOOM_KEY,zoom)}catch{}
+};
+smaller.onclick=()=>setZoom(ZOOMS[ZOOMS.indexOf(zoom)-1]);
+larger.onclick=()=>setZoom(ZOOMS[ZOOMS.indexOf(zoom)+1]);
+reset.onclick=()=>setZoom(100);
 
 const make=(tag,className,text)=>{const e=document.createElement(tag);e.className=className;e.textContent=text;return e};
 const panes=[];
@@ -213,6 +243,13 @@ const comments=(()=>{
   };
   const idle=()=>{if(!box.hidden&&!changed())close()};
   // "at" is in window coordinates: below it if there is room, otherwise above.
+  const put=at=>{
+    const right=document.documentElement.clientWidth-(panel.hidden?0:panel.offsetWidth),{offsetWidth:w,offsetHeight:h}=box;
+    const below=at.bottom+10,above=at.top-h-10,top=header.offsetHeight+8;
+    const y=below+h<=innerHeight-8?below:above>=top?above:Math.max(top,innerHeight-h-8);
+    box.style.left=scrollX+Math.max(8,Math.min(at.left,right-w-8))+'px';
+    box.style.top=scrollY+y+'px';
+  };
   const open=(place,at,draft)=>{
     const done=sent.includes(draft);
     target=place;opened=draft||null;images=draft?[...draft.images]:[];text.value=draft?draft.text:'';
@@ -223,11 +260,7 @@ const comments=(()=>{
     one('.target',box).textContent=done?'送ったコメント':draft?'書いたコメント':!place?'記事全体へのコメント':place.selected?'選んだ文へのコメント':'画像へのコメント';
     box.hidden=false;
     drawImages();
-    const right=document.documentElement.clientWidth-(panel.hidden?0:panel.offsetWidth),{offsetWidth:w,offsetHeight:h}=box;
-    const below=at.bottom+10,above=at.top-h-10,top=header.offsetHeight+8;
-    const y=below+h<=innerHeight-8?below:above>=top?above:Math.max(top,innerHeight-h-8);
-    box.style.left=scrollX+Math.max(8,Math.min(at.left,right-w-8))+'px';
-    box.style.top=scrollY+y+'px';
+    put(at);
     text.focus({preventScroll:true});
   };
   const near=({pane,ranges,image},x)=>{
@@ -304,6 +337,8 @@ const comments=(()=>{
   addEventListener('beforeunload',e=>{if(list.length||written())e.preventDefault()});
   return {
     keep,offline,
+    /** Moves the open box to where its text is now. */
+    follow(){if(!box.hidden&&target)put(near(target))},
     /** Opens the box next to the selection, at the mouse if it was made with one. A click on a marked text opens its comment, and one on a picture is about the picture. */
     selection(pane,x,picture){
       const d=pane.frame.contentDocument,s=d.getSelection();
@@ -374,6 +409,8 @@ const setup=el=>{
     d.addEventListener('probe',()=>heard=true);
     d.dispatchEvent(new Event('probe'));
     if(heard){
+      // After a click on the article, the frame gets the keys.
+      d.addEventListener('keydown',shortcut);
       // Later, because a click on selected text only clears the selection after this event.
       let timer=0;
       d.addEventListener('mousedown',()=>{clearTimeout(timer);timer=0;press()});
@@ -388,6 +425,8 @@ const setup=el=>{
     setInterval(()=>{
       if(!el.offsetParent)return;
       const now=state(),held=press();
+      // The frame would keep the keys from the page. In Safari, only focus() takes them back. A selection needs the focus to be copied, and a link to be opened.
+      if(document.activeElement===frame&&d.activeElement===d.body&&!d.querySelector(':active')&&d.getSelection().isCollapsed){frame.blur();focus()}
       calm=!held&&now.every((v,i)=>v===before[i])?calm+1:0;
       before=now;
       if(calm!==6)return;
@@ -400,7 +439,7 @@ const setup=el=>{
     const d=frame.contentDocument;
     if(watched===d)return;
     watched=d;
-    setTheme(theme());fit();
+    setTheme(theme());showZoom();fit();
     watchSelection(d);
     $('img',d).forEach(i=>{
       i.addEventListener('load',fit);
@@ -419,6 +458,17 @@ const setup=el=>{
     $('.hit',frame.contentDocument).forEach(x=>x.classList.remove('hit'));
     if(row)row.classList.add('hit');
   };
+  const covered=()=>{const cols=$('.cols',el)[0];return cols.offsetHeight+parseFloat(getComputedStyle(cols).top)};
+  // Returns what scrolls back to the same words after their size changed: the chosen change, or else what is at the top.
+  const hold=()=>{
+    const line=covered(),place=row=>{const r=row.getBoundingClientRect();return {top:frame.getBoundingClientRect().top+r.top,height:r.height}};
+    const below=row=>{const r=place(row);return r.top+r.height>line};
+    const chosen=$('.hit',frame.contentDocument).find(row=>below(row)&&place(row).top<innerHeight);
+    const row=chosen||$('.row',frame.contentDocument).find(row=>!row.closest('details:not([open])')&&below(row));
+    if(!row||!scrollY&&!chosen)return ()=>{};
+    const from=place(row),y=Math.max(from.top,line),part=(y-from.top)/from.height;
+    return ()=>{const to=place(row);scrollBy(0,to.top+part*to.height-y)};
+  };
   const jump=id=>{
     const d=frame.contentDocument,row=d.getElementById(id);
     if(!row)return;
@@ -426,7 +476,7 @@ const setup=el=>{
     if(folded)folded.open=true;
     fit();
     mark(row);
-    const r=row.getBoundingClientRect(),cols=$('.cols',el)[0],hidden=cols.offsetHeight+parseFloat(getComputedStyle(cols).top);
+    const r=row.getBoundingClientRect(),hidden=covered();
     scrollTo({top:scrollY+frame.getBoundingClientRect().top+r.top-hidden-Math.max(16,(innerHeight-hidden-r.height)/2)});
   };
   const go=n=>{
@@ -447,7 +497,7 @@ const setup=el=>{
     all.forEach(d=>d.open=open);
     fit();
   });
-  const pane={el,frame,fit,previous,next,jump,mark};
+  const pane={el,frame,fit,hold,jump,mark};
   return pane;
 };
 const views=$('.view');
@@ -469,18 +519,34 @@ const choose=i=>{cards.forEach(c=>c.hidden=true);tabs.forEach((t,k)=>t.setAttrib
 tabs.forEach((t,i)=>t.onclick=()=>choose(i));
 choose(0);
 // A button either chooses a change itself or has nothing to do with the chosen one.
-addEventListener('click',e=>{if(!e.target.closest('button,a,#write'))panes.forEach(p=>p.mark(null))});
-addEventListener('keydown',e=>{
-  if(e.metaKey||e.ctrlKey||e.altKey||e.isComposing||e.target.closest('textarea,input'))return;
-  const pane=panes.find(p=>p.el.offsetParent);
-  if(e.key==='n')pane.next();
-  if(e.key==='p')pane.previous();
-});
-const flash=(button,text)=>{
+addEventListener('click',e=>{if(!e.target.closest('button,a,#write,dialog'))panes.forEach(p=>p.mark(null))});
+const keys=document.getElementById('keys');
+document.getElementById('show-keys').onclick=()=>keys.open?keys.close():keys.showModal();
+$('.close',keys)[0].onclick=()=>keys.close();
+keys.onclick=e=>{if(e.target===keys)keys.close()};
+// By the place of the key: with Option, a Mac types other characters. + is on Equal, or on Semicolon on a Japanese keyboard.
+const KEY_OF={Equal:'+',Semicolon:'+',Minus:'-',Digit0:'0',Slash:'/'};
+// Presses the button with the same data-key. Option, as the browser has its own use for the same keys with Command or Ctrl.
+// A declaration, as the frames may already be listening with it.
+function shortcut(e){
+  if(!e.altKey||e.metaKey||e.ctrlKey||e.isComposing||e.target.closest('textarea,input'))return;
+  const key=KEY_OF[e.code]||e.code;
+  // With Shift, these select text.
+  if(key.startsWith('Arrow')&&(e.shiftKey||keys.open))return;
+  const button=$('[data-key]').find(b=>b.dataset.key===key&&!b.closest('[hidden]'));
+  if(!button)return;
+  e.preventDefault();
+  if(!e.repeat||key!=='/')button.click();
+}
+addEventListener('keydown',shortcut);
+const flash=(button,copied)=>{
   const words=$('span',button)[0]||button,label=button.dataset.label??=words.textContent;
-  words.textContent=text;
-  button.classList.add('said');
-  setTimeout(()=>{words.textContent=label;button.classList.remove('said')},1600);
+  // Both are shorter than the labels, and must not move the buttons next to it.
+  button.style.minWidth=button.offsetWidth+'px';
+  words.textContent=copied?'コピーしました':'コピーできません';
+  // In a narrow window the button has only an icon. What to do next appears below it, but not after a failure.
+  button.classList.toggle('said',!copied);
+  setTimeout(()=>{words.textContent=label;button.style.minWidth='';button.classList.remove('said')},1600);
 };
 const put=(button,formats)=>{
   let copied=false;
@@ -492,7 +558,7 @@ const put=(button,formats)=>{
   document.addEventListener('copy',write);
   document.execCommand('copy');
   document.removeEventListener('copy',write);
-  flash(button,copied?'コピーしました':'コピーできませんでした');
+  flash(button,copied);
   return copied;
 };
 $('.copy').forEach(button=>button.onclick=()=>{
@@ -508,7 +574,7 @@ $('.copy').forEach(button=>button.onclick=()=>{
   if(put(button,{'text/html':formatted,'text/plain':text}))card.hidden=false;
 });
 $('.title-copy').forEach(button=>button.onclick=async()=>{
-  try{await navigator.clipboard.writeText(button.closest('.paste').dataset.title);flash(button,'コピーしました')}catch{flash(button,'コピーできませんでした')}
+  try{await navigator.clipboard.writeText(button.closest('.paste').dataset.title);flash(button,true)}catch{flash(button,false)}
 });
 $('.paste .close').forEach(button=>button.onclick=()=>button.closest('.paste').hidden=true);
 addEventListener('keydown',e=>{if(e.key==='Escape')cards.forEach(c=>c.hidden=true)});
