@@ -1,5 +1,5 @@
-// Takes the pictures of the README again. Everything in them is made up, and nothing is sent to Zendesk.
-import { mkdir, mkdtemp, realpath, writeFile } from 'node:fs/promises';
+// Takes the pictures of the README and the manual again. Everything in them is made up, and nothing is sent to Zendesk.
+import { mkdir, mkdtemp, readFile, realpath, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { chromium } from 'playwright';
@@ -89,6 +89,10 @@ const compared = await articles.previewChange(100, [
   { locale: 'ja', bodyPath: 'ja.html' },
   { locale: 'en-us', bodyPath: await file('en-new.html', NEW_ENGLISH) },
 ]);
+const created = await articles.previewNewArticle(20, [
+  { locale: 'ja', title: '会議室を予約する', bodyPath: 'ja.html' },
+  { locale: 'en-us', title: 'Book a meeting room', bodyPath: 'en-new.html' },
+]);
 
 const browser = await chromium.launch();
 const draw = await browser.newPage({ viewport: { width: 900, height: 300 }, deviceScaleFactor: 2 });
@@ -141,10 +145,40 @@ async function select(page, text) {
   await page.locator('#write').waitFor();
 }
 
+/** For the top of the manual: a part without the picture, whose colors are not those of the preview. */
+async function top(name, colorScheme) {
+  const page = await browser.newPage({
+    viewport: { width: 1120, height: 700 },
+    deviceScaleFactor: 2,
+    colorScheme,
+  });
+  // From scripts/samples.mjs. Comments are hidden in a page that is opened as a file.
+  const body = await readFile(path.resolve(OUT, '../../out/samples/update.html'));
+  await page.route('https://samples.example/', (route) =>
+    route.fulfill({ body, contentType: 'text/html' }),
+  );
+  await page.goto('https://samples.example/');
+  await page.frameLocator('iframe').first().locator(':root[data-theme]').waitFor();
+  await page.keyboard.press('Alt+KeyA');
+  await save(page, name);
+}
+
+/** The icon of the manual. A phone rounds the corners itself, so they are filled here. */
+async function icon() {
+  const page = await browser.newPage({ viewport: { width: 180, height: 180 } });
+  const svg = await readFile(path.join(OUT, 'icon.svg'), 'utf8');
+  await page.setContent(`<body style="margin:0;background:#0b4a94">${svg}`);
+  await save(page, 'icon');
+}
+
 await Promise.all([
+  icon(),
+  top('top', 'light'),
+  top('top-dark', 'dark'),
   (async () => save(await open(change.previewUrl), 'overview'))(),
   (async () => save(await open(change.previewUrl, { colorScheme: 'dark' }), 'dark'))(),
   (async () => save(await open(languages.previewUrl), 'languages'))(),
+  (async () => save(await open(created.previewUrl), 'new'))(),
   (async () => {
     const page = await open(compared.previewUrl);
     await page.locator('.lang [data-mode]').last().click();
@@ -182,6 +216,9 @@ await Promise.all([
     await page.locator('#write .add').click();
     await page.locator('#comment-list').click();
     await save(page, 'comment-list');
+    await page.locator('#comments .remove').first().click();
+    await page.mouse.move(0, 0);
+    await save(page, 'delete');
   })(),
 ]);
 await browser.close();

@@ -1,6 +1,6 @@
 # 開発ガイド
 
-Zendesk Help Center の記事を編集するローカル MCP サーバー。使い方は [README.md](README.md)。
+Zendesk Help Center の記事を編集するローカル MCP サーバー。使い方は `docs/` のマニュアル。
 
 このファイルには、コードやテストを読んでも分からないことだけを書く。コードの理由は、そのコードの横にコメントで書く。
 
@@ -24,7 +24,8 @@ Zendesk Help Center の記事を編集するローカル MCP サーバー。使�
 
 - 変更したら `pnpm check` を通す
 - プレビュー画面を変えたら `pnpm test:browser` も通す。ブラウザごとに動きが違うので、3 つとも通す。初回は `pnpm exec playwright install chromium webkit firefox` を実行する
-- 見た目を変えたら、ライトモード・ダークモード・スマホの幅を目で見る。`pnpm screenshots` で README の画像を撮り直し、コミットする前に 1 枚ずつ見る
+- 見た目を変えたら、ライトモード・ダークモード・スマホの幅を目で見る。`pnpm screenshots` で README とマニュアルの画像を撮り直し、コミットする前に 1 枚ずつ見る
+- 使い方が変わったら、`docs/` のマニュアルを直す。[README.md](README.md) には概要とマニュアルへのリンクだけを置き、同じ説明を書かない。`main` に push すると、CI が GitHub Pages に公開する。サンプルはそのときの画面で作り直されるので、手では直さない。記事の文章は `samples/` にある
 - バグを直すときは、先に失敗するテストを書く。後から足したテストは、コードをわざと壊して落ちることを確かめる
 - `src/zendesk.ts` を変えたら、`ZENDESK_SUBDOMAIN=example pnpm smoke 123456789` で実際の Help Center でも確かめる（読み取りだけ）。サブドメインと記事 ID はユーザーに聞く。想定と違ったら、`test/fake-zendesk.ts` を実際の挙動に合わせる
 - `save_draft`・`upload_image` と、手元の画像を使った本文のプレビューは、本物の Zendesk に書き込む。動作確認のために、ユーザーに確認せずに使わない

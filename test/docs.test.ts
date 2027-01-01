@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, globSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { expect, it } from 'vitest';
 
@@ -12,8 +12,29 @@ it.each(['README.md', 'AGENTS.md'])('%s links only to files that exist', (file) 
   expect(files.filter((f) => !existsSync(path.join(root, f.replace(/#.*/, ''))))).toEqual([]);
 });
 
-it('shows every picture of docs/images in the README', () => {
-  const shown = targets('README.md').filter((t) => t.startsWith('docs/images/'));
+it('links from the README only to pages of the manual that exist', () => {
+  const manual = 'https://imamachi-n.github.io/zendesk-help-center-mcp/';
+  const pages = targets('README.md')
+    .filter((t) => t.startsWith(manual))
+    .map((t) => t.slice(manual.length));
+  expect(pages.length).toBeGreaterThan(0);
+  // The samples are made by scripts/samples.mjs.
+  const made = ['samples/update.html', 'samples/new.html'];
+  expect(
+    pages.filter(
+      (p) => !made.includes(p) && !existsSync(path.join(root, 'docs', `${p || 'index'}.md`)),
+    ),
+  ).toEqual([]);
+});
+
+it('shows every picture of docs/images in the README or the manual', () => {
+  const pages = ['README.md', ...globSync('docs/*/*.md', { cwd: root })];
+  const shown = pages.flatMap((page) =>
+    targets(page).map((t) => path.join(path.dirname(page), t).split(path.sep).join('/')),
+  );
+  const site = ['theme/index.js', 'config.mjs']
+    .map((f) => readFileSync(path.join(root, 'docs/.vitepress', f), 'utf8'))
+    .join('\n');
   const pictures = readdirSync(path.join(root, 'docs/images')).map((f) => `docs/images/${f}`);
-  expect(shown.sort()).toEqual(pictures.sort());
+  expect(pictures.filter((p) => !shown.includes(p) && !site.includes(p.slice(5)))).toEqual([]);
 });

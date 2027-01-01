@@ -143,12 +143,16 @@ describe(name, () => {
       .evaluate((f: HTMLIFrameElement) => String(f.contentDocument!.getSelection()));
   const write = async (text: string) => {
     await page.locator('#write textarea').fill(text);
-    // WebKit can lose a click, and the text would then not be added.
+    // WebKit can lose a click, and the text would then not be added. It can also be late: the button is gone by
+    // the next try, which must not wait for it.
     await expect
       .poll(async () => {
-        await page.locator('#write .add').click();
+        await page
+          .locator('#write .add')
+          .click({ timeout: 500 })
+          .catch(() => {});
         return page.locator('#write').isVisible();
-      })
+      }, MANY_TRIES)
       .toBe(false);
   };
   /** Lists the links that are used from now on, which then open nothing of Zendesk. */
@@ -731,10 +735,14 @@ describe(name, () => {
   ])('takes the frame off a change on a click elsewhere%s', async (_, unheard) => {
     if (unheard) await withoutListeners();
     const framed = () => page.frameLocator('iframe').locator('.hit').count();
-    const choose = async () => {
-      await page.locator('.change').first().click();
-      expect(await framed()).toBe(1);
-    };
+    // WebKit can lose a click.
+    const choose = () =>
+      expect
+        .poll(async () => {
+          await page.locator('.change').first().click();
+          return framed();
+        }, MANY_TRIES)
+        .toBe(1);
     // Long enough for the page to look at the frame a few times where it hears nothing.
     const click = async (text: string) => {
       const { x, y } = await at(text, RIGHT, 'start');
