@@ -1,12 +1,12 @@
 # zendesk-help-center-mcp
 
-Zendesk Help Center の記事を、Claude などの AI クライアントから安全に編集するためのローカル MCP サーバー。
+Zendesk Help Center の記事を Claude などの AI クライアントから安全に編集するためのローカル MCP サーバー。
 
 記事の読み取り、変更のプレビュー、**下書きの保存**ができる。公開・非公開・アーカイブ・削除はできない。
 
 **使い方は[マニュアル](https://imamachi-n.github.io/zendesk-help-center-mcp/)にある。**
 
-プレビュー画面は、インストールせずにブラウザで触れる。
+プレビュー画面はインストールせずにブラウザで触れる。
 
 - [記事の更新のサンプル](https://imamachi-n.github.io/zendesk-help-center-mcp/samples/update.html)
 - [新しい記事のサンプル](https://imamachi-n.github.io/zendesk-help-center-mcp/samples/new.html)
@@ -15,11 +15,11 @@ Zendesk Help Center の記事を、Claude などの AI クライアントから�
 
 ## できること
 
-- 変更した所を、保存する前にブラウザで見比べる
-- プレビュー画面にコメントを書いて、Claude に直してもらう
+- 保存する前に、変更した所をブラウザで見比べる
+- プレビュー画面にコメントを書いて Claude に直してもらう
 - 複数の言語をまとめて直し、翻訳の直し忘れを見つける
-- 新しい記事・翻訳・下書きを、下書きとして保存する
-- 公開中の記事は、Zendesk に送らずに、コピーして編集画面に貼り付ける
+- 新しい記事や翻訳を下書きとして保存する
+- 公開中の記事は Zendesk に送らず、コピーして編集画面に貼り付ける
 
 ## マニュアル
 
@@ -41,7 +41,7 @@ Zendesk Help Center の記事を、Claude などの AI クライアントから�
 ```bash
 pnpm check    # 整形・lint・型・テスト・ビルドをまとめて確認（CI と同じ）
 pnpm format   # 整形
-pnpm screenshots   # README とマニュアルの画像を、架空の記事で撮り直す
+pnpm screenshots   # README とマニュアルの画像を架空の記事で撮り直す
 pnpm docs:dev      # マニュアルを書きながら見る（サンプルは開けない）
 pnpm docs:build && pnpm docs:preview   # サンプルも含めて、公開するものと同じマニュアルを見る
 ZENDESK_SUBDOMAIN=example pnpm smoke <記事 ID>   # 実際の Help Center で確認（読み取りだけ）

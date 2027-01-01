@@ -36,7 +36,7 @@ const PICTURE = `data:image/svg+xml;base64,${Buffer.from(CALENDAR).toString('bas
 const ICON = `data:image/svg+xml;base64,${await readFile(path.join(root, 'docs/images/icon.svg'), 'base64')}`;
 
 /** What Slack and others show next to a link to a sample. */
-const CARD = `<meta name="robots" content="noindex"><meta property="og:image" content="https://imamachi-n.github.io/zendesk-help-center-mcp/images/card.png"><meta property="og:description" content="Zendesk Help Center MCP のプレビュー画面を、架空の記事で触れる見本"><meta name="twitter:card" content="summary_large_image">`;
+const CARD = `<meta name="robots" content="noindex"><meta property="og:image" content="https://imamachi-n.github.io/zendesk-help-center-mcp/images/card.png"><meta property="og:description" content="Zendesk Help Center MCP のプレビュー画面を架空の記事で触れる見本"><meta name="twitter:card" content="summary_large_image">`;
 
 /** Runs before the script of the page. There is no Claude and no Zendesk behind a sample. */
 const SCRIPT = `(()=>{
