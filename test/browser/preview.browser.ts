@@ -143,7 +143,27 @@ describe(name, () => {
       .evaluate((f: HTMLIFrameElement) => String(f.contentDocument!.getSelection()));
   const write = async (text: string) => {
     await page.locator('#write textarea').fill(text);
-    await page.locator('#write .add').click();
+    // WebKit can lose a click, and the text would then not be added.
+    await expect
+      .poll(async () => {
+        await page.locator('#write .add').click();
+        return page.locator('#write').isVisible();
+      })
+      .toBe(false);
+  };
+  /** Lists the links that are used from now on, which then open nothing of Zendesk. */
+  const openings = async () => {
+    await page.evaluate(() => {
+      const links: string[] = [];
+      Object.assign(window, { links });
+      addEventListener('click', (e) => {
+        const link = (e.target as Element).closest('a');
+        if (!link) return;
+        e.preventDefault();
+        links.push(link.href);
+      });
+    });
+    return () => page.evaluate(() => (window as unknown as { links: string[] }).links);
   };
   /** The mouse moves only once here, and WebKit can lose that one move, unlike those of a real mouse. */
   const rest = async (button: Locator) => {
@@ -314,9 +334,81 @@ describe(name, () => {
     expect(await page.locator('#write textarea').inputValue()).toBe('はじめ');
     await write('直した');
     expect(await comments.locator('p').allTextContents()).toEqual(['直した']);
-    await comments.getByRole('button', { name: '削除' }).click();
+    const remove = comments.getByRole('button', { name: '削除' });
+    expect(await remove.textContent()).toBe('');
+    // In the corner of the comment, so that it is not pressed instead of the button to edit.
+    const edit = (await comments.getByRole('button', { name: '編集' }).boundingBox())!;
+    const place = (await comments.locator('.place').boundingBox())!;
+    const bin = (await remove.boundingBox())!;
+    expect(bin.x).toBeGreaterThan(edit.x + edit.width + 150);
+    expect(bin.x).toBeGreaterThanOrEqual(place.x + place.width);
+    expect(bin.y + bin.height).toBeLessThan(edit.y);
+    const ask = page.getByRole('alertdialog', { name: 'このコメントを削除しますか？' });
+    await remove.click();
+    await ask.getByRole('button', { name: 'OK' }).click();
+    expect(await ask.isVisible()).toBe(false);
     expect(await comments.count()).toBe(0);
     expect(await page.locator('#comment-list em').textContent()).toBe('');
+  });
+
+  it('deletes only the chosen comment, and only after OK', async () => {
+    await page.locator('#comment-list').click();
+    for (const text of ['一つ目', '二つ目', '三つ目']) {
+      await page.locator('.whole').click();
+      await write(text);
+    }
+    const texts = () => page.locator('#comments .list li p').allTextContents();
+    const ask = page.locator('#ask');
+    const answer = async (how: () => Promise<void>) => {
+      await page.locator('#comments .list .remove').nth(1).click();
+      await ask.waitFor();
+      await how();
+      await ask.waitFor({ state: 'hidden' });
+    };
+    const ways = [
+      () => ask.getByRole('button', { name: 'キャンセル' }).click(),
+      () => page.keyboard.press('Escape'),
+      () => page.keyboard.press('Enter'),
+      () => page.mouse.click(5, 300),
+    ];
+    for (const way of ways) {
+      await answer(way);
+      expect(await texts()).toEqual(['一つ目', '二つ目', '三つ目']);
+    }
+
+    await answer(async () => {
+      const theme = () => page.evaluate(() => document.documentElement.outerHTML.split('>')[0]);
+      const before = await theme();
+      await page.keyboard.press('Alt+KeyD');
+      await page.keyboard.press('Alt+Slash');
+      expect(await theme()).toBe(before);
+      expect(await page.locator('#keys').isVisible()).toBe(false);
+      await ask.getByRole('button', { name: 'OK' }).click();
+    });
+    expect(await texts()).toEqual(['一つ目', '三つ目']);
+  });
+
+  it('deletes nothing when the comment was sent before the OK', async () => {
+    let answer = () => {};
+    const held = new Promise<void>((resolve) => (answer = resolve));
+    await page.route('**/comments', async (route) => {
+      await held;
+      await route.continue();
+    });
+    await page.locator('#comment-list').click();
+    await page.locator('.whole').click();
+    await write('送る');
+    await page.locator('#send .send').click();
+    await page.locator('.whole').click();
+    await write('あとで書いた');
+    await page.locator('#comments .list .remove').first().click();
+    answer();
+    await expect
+      .poll(() => page.locator('#comments .sent li p').allTextContents())
+      .toEqual(['送る']);
+    await page.locator('#ask .ok').click();
+    expect(await page.locator('#comments .list li p').allTextContents()).toEqual(['あとで書いた']);
+    expect(await page.locator('#comments .sent li').count()).toBe(1);
   });
 
   it('opens a comment from its mark, to read, change or only look', async () => {
@@ -744,9 +836,20 @@ describe(name, () => {
       await key('KeyA');
       expect(await page.locator('.unfold').textContent()).toBe(label);
     }
+    for (const shown of [true, false]) {
+      await key('KeyM');
+      expect(await page.locator('#comments').isVisible()).toBe(shown);
+    }
+    const opened = await openings();
+    await page.keyboard.down('Alt');
+    // Held down, a key is sent again and again.
+    for (let i = 0; i < 3; i++) await page.keyboard.down('KeyO');
+    await page.keyboard.up('KeyO');
+    await page.keyboard.up('Alt');
+    expect(await opened()).toEqual(['https://example.zendesk.com/hc/ja/articles/100']);
     // The browser keeps its own keys.
     const taken = await page.evaluate(() =>
-      ['Equal', 'Minus', 'Digit0', 'KeyA', 'KeyD', 'ArrowDown', 'Slash'].filter(
+      ['Equal', 'Minus', 'Digit0', 'KeyA', 'KeyD', 'KeyM', 'KeyO', 'ArrowDown', 'Slash'].filter(
         (code) =>
           !document.body.dispatchEvent(
             new KeyboardEvent('keydown', { code, metaKey: true, cancelable: true, bubbles: true }),
@@ -886,6 +989,10 @@ describe(name, () => {
       for (const language of ['タイ語', 'アメリカ英語']) {
         expect(await press('Alt+ArrowLeft')).toBe(language);
       }
+      const opened = await openings();
+      await page.keyboard.press('Alt+KeyO');
+      const english = expect.stringContaining('/en-us/');
+      expect(await opened()).toEqual([english]);
       // Also after a click on the article, and never while writing.
       await row('Open from 7:30.').locator('.half').last().click();
       await page.keyboard.press('Alt+ArrowRight');
@@ -897,7 +1004,22 @@ describe(name, () => {
 
       await page.locator('#show-keys').click();
       const listed = await page.locator('#keys kbd:last-child:visible').allTextContents();
-      expect(listed).toEqual(['↓', '↑', '→', '←', 'C', '+', '-', '0', 'A', 'L', 'D', '/']);
+      expect(listed).toEqual([
+        '↓',
+        '↑',
+        '→',
+        '←',
+        'O',
+        'C',
+        '+',
+        '-',
+        '0',
+        'M',
+        'A',
+        'L',
+        'D',
+        '/',
+      ]);
     });
 
     it('gives both keys to the only other language', async () => {
@@ -1034,9 +1156,9 @@ describe(name, () => {
 
   it('shows the key of a button when the mouse rests on it', async () => {
     const tip = page.locator('#tip');
-    const buttons = page.locator('[data-key]:visible:enabled');
+    const buttons = page.locator('[data-key]:visible:not(:disabled)');
     const width = await page.evaluate(() => innerWidth);
-    expect(await buttons.count()).toBe(9);
+    expect(await buttons.count()).toBe(11);
     for (const button of await buttons.all()) {
       await rest(button);
       expect(await tip.locator('kbd').count()).toBe(2);
@@ -1058,13 +1180,16 @@ describe(name, () => {
     const list = page.locator('#keys');
     await page.locator('#show-keys').click();
     const shown = () => list.locator('kbd:last-child:visible').allTextContents();
-    expect(await shown()).toEqual(['↓', '↑', 'C', '+', '-', '0', 'A', 'D', '/']);
+    expect(await shown()).toEqual(['↓', '↑', 'O', 'C', '+', '-', '0', 'M', 'A', 'D', '/']);
     await page.keyboard.press('Escape');
     expect(await list.isVisible()).toBe(false);
     for (const shown of [true, false, true]) {
       await page.keyboard.press('Alt+Slash');
       expect(await list.isVisible()).toBe(shown);
     }
+    // It would open behind the list.
+    await page.keyboard.press('Alt+KeyM');
+    expect(await page.locator('#comments').isVisible()).toBe(false);
     await page.mouse.click(20, 400);
     expect(await list.isVisible()).toBe(false);
 

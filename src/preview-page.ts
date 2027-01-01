@@ -89,7 +89,7 @@ export function renderPreviewPage(page: PreviewPage): string {
 <meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,"><title>${title} の変更</title><style>${PAGE_CSS}</style></head>
 <body>
 <header class="bar">${several ? `<nav class="tabs" aria-label="言語と比べる相手">${tabs.join('')}</nav>` : `<div class="about"><h1 title="${title}">${title}</h1>${facts[0] ?? ''}</div>${modesOf(page.views[0]!).length > 1 ? renderModes(page.views[0]!) : ''}`}
-<div class="actions"><button class="chip" id="comment-list" aria-label="コメント一覧">${ICONS.comment}<span>コメント一覧</span><em></em></button><div class="zoom" role="group" aria-label="文字の大きさと間隔"><button class="chip" data-key="-" aria-label="小さくする">−</button><button class="chip reset" data-key="0"></button><button class="chip" data-key="+" aria-label="大きくする">+</button></div><button class="chip icon" id="show-keys" data-key="/" aria-label="ショートカットキー">${ICONS.keyboard}</button><button class="chip icon" id="theme" data-key="KeyD">${ICONS.moon}${ICONS.sun}</button>${pasteable ? `<button class="chip main copy" data-key="KeyC">${ICONS.copy}<span>Zendesk 用にコピー</span></button>` : ''}</div>
+<div class="actions"><button class="chip" id="comment-list" data-key="KeyM" aria-label="コメント一覧">${ICONS.comment}<span>コメント一覧</span><em></em></button><div class="zoom" role="group" aria-label="文字の大きさと間隔"><button class="chip" data-key="-" aria-label="小さくする">−</button><button class="chip reset" data-key="0"></button><button class="chip" data-key="+" aria-label="大きくする">+</button></div><button class="chip icon" id="show-keys" data-key="/" aria-label="ショートカットキー">${ICONS.keyboard}</button><button class="chip icon" id="theme" data-key="KeyD">${ICONS.moon}${ICONS.sun}</button>${pasteable ? `<button class="chip main copy" data-key="KeyC">${ICONS.copy}<span>Zendesk 用にコピー</span></button>` : ''}</div>
 ${pasteable ? page.views.map((view) => renderPasteSteps(page, view)).join('\n') : ''}</header>
 ${page.views
   .map((view, i) => {
@@ -163,7 +163,8 @@ const ICONS = {
 const COMMENTS = `<aside id="comments" aria-label="コメント一覧" hidden>
 <div class="heading"><b>コメント一覧</b><button class="close" aria-label="閉じる">×</button></div>
 <div class="body"><p class="empty">まだコメントはありません。記事の文を選ぶか、画像を押すと書けます。</p><ol class="sent"></ol><ol class="list"></ol><button class="chip whole">記事全体にコメントする</button></div></aside>
-<template id="own"><div class="own"><button class="chip">${ICONS.edit}編集</button><button class="chip">${ICONS.remove}削除</button></div></template>
+<template id="own"><button class="chip edit">${ICONS.edit}編集</button><button class="chip remove" aria-label="削除" title="削除">${ICONS.remove}</button></template>
+<dialog id="ask" role="alertdialog" aria-labelledby="ask-title" aria-describedby="ask-note"><div class="sheet"><b id="ask-title">このコメントを削除しますか？</b><p id="ask-note">削除すると、元に戻せません。</p><div class="tools"><button class="chip cancel" autofocus>キャンセル</button><button class="chip ok">OK</button></div></div></dialog>
 <div id="write" role="dialog" aria-label="コメントを書く" hidden><div class="target"></div>
 <textarea rows="3" aria-label="コメント" placeholder="直してほしいことを書く（画像も貼れる）"></textarea><div class="shots"></div>
 <div class="tools"><label class="chip">${ICONS.picture}画像<input type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple></label><button class="chip cancel">キャンセル</button><button class="chip main add" title="${MAC ? '⌘' : 'Ctrl + '}Enter">追加</button></div></div>
@@ -181,7 +182,13 @@ const SHORTCUTS: [group: string, keys: [what: string, key: string, button: strin
       ['前の言語へ', '←', 'ArrowLeft'],
     ],
   ],
-  ['記事', [['Zendesk 用にコピーする', 'C', 'KeyC']]],
+  [
+    '記事',
+    [
+      ['元の記事を Zendesk で開く', 'O', 'KeyO'],
+      ['Zendesk 用にコピーする', 'C', 'KeyC'],
+    ],
+  ],
   [
     '文字の大きさと間隔',
     [
@@ -193,6 +200,7 @@ const SHORTCUTS: [group: string, keys: [what: string, key: string, button: strin
   [
     '表示',
     [
+      ['コメント一覧を開く・閉じる', 'M', 'KeyM'],
       ['すべての段落を表示・たたむ', 'A', 'KeyA'],
       ['比べる相手を切り替える', 'L', 'KeyL'],
       ['ダークモードを切り替える', 'D', 'KeyD'],
@@ -219,7 +227,7 @@ function renderOriginal(page: PreviewPage, { kind, original }: PreviewView): str
     : `${page.baseUrl}hc/${original.locale}/articles/${page.articleId}`;
   const name =
     kind === 'add_translation' ? '原文の記事' : original.draft ? '元の下書き' : '元の記事';
-  return `<a class="original" href="${esc(url)}" target="_blank" rel="noreferrer" title="${name}（${page.articleId}）を Zendesk で開く">${name}${ICONS.external}</a>`;
+  return `<a class="original" href="${esc(url)}" target="_blank" rel="noreferrer" data-key="KeyO">${name}${ICONS.external}</a>`;
 }
 
 /** What to do in the Zendesk editor after copying. */

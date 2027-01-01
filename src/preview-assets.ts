@@ -60,7 +60,8 @@ svg{flex-shrink:0;width:16px;height:16px;fill:none;stroke:currentColor;stroke-wi
 iframe{display:block;width:100%;border:0;height:80vh;background:var(--paper)}
 #write,#send,.paste{background:var(--paper);border:1px solid var(--ink);border-radius:3px;box-shadow:0 6px 24px #0000001f;font-size:13px}
 /* Clicks on the padding must not count as clicks beside the dialog, so the padding is inside. */
-#keys{width:min(420px,calc(100vw - 24px));max-height:calc(100vh - 24px);padding:0;border:1px solid var(--ink);border-radius:3px;background:var(--paper);color:var(--ink);box-shadow:0 6px 24px #0000001f;font-size:13px}#keys::backdrop{background:#00000059}
+#keys,#ask{width:min(420px,calc(100vw - 24px));max-height:calc(100vh - 24px);padding:0;border:1px solid var(--ink);border-radius:3px;background:var(--paper);color:var(--ink);box-shadow:0 6px 24px #0000001f;font-size:13px}#keys::backdrop,#ask::backdrop{background:#00000059}
+#ask{width:min(320px,calc(100vw - 24px))}#ask .sheet{padding:18px 20px 16px}#ask b{font-size:15px}#ask p{margin:6px 0 0}#ask .tools{justify-content:flex-end;margin-top:18px}#ask .cancel{border:1px solid var(--line)}#ask .ok{min-width:84px;background:var(--before-ink);color:var(--paper);font-weight:600}
 .sheet{padding:10px 20px 16px}.sheet section:not(:has([data-for]:not([hidden]))){display:none}.sheet .heading{display:flex;align-items:center;justify-content:space-between;margin-right:-10px;font-size:15px}.sheet h2{margin:12px 0 2px;color:var(--dim);font-size:12px}.sheet dl{margin:0;border-top:1px solid var(--line)}.sheet dl div{display:flex;gap:16px;align-items:center;justify-content:space-between;padding:5px 0;border-bottom:1px solid var(--line)}.sheet dd{display:flex;gap:4px;flex-shrink:0;margin:0}.sheet p{margin:12px 0 0;color:var(--dim);font-size:12px}
 #tip{position:fixed;z-index:12;display:flex;gap:4px;align-items:center;padding:5px 6px 5px 10px;border:1px solid var(--ink);border-radius:3px;background:var(--paper);box-shadow:0 6px 24px #0000001f;font-size:12px;white-space:nowrap;pointer-events:none}#tip span{margin-right:6px}
 kbd{display:inline-block;min-width:26px;padding:1px 7px;border:1px solid var(--dim);border-radius:3px;background:var(--fold);font:13px/20px system-ui,sans-serif;text-align:center}
@@ -72,7 +73,7 @@ kbd{display:inline-block;min-width:26px;padding:1px 7px;border:1px solid var(--d
 #comments .heading{display:flex;align-items:center;justify-content:space-between;padding:10px 10px 10px 18px;border-bottom:1px solid var(--ink);font-size:14px}
 #comments .body{flex:1;overflow:auto;padding:4px 18px 170px}#comments ol{list-style:none;margin:0;padding:0}#comments li{padding:12px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}#comments li p{margin:4px 0 6px;white-space:pre-wrap}.sent,.empty{color:var(--dim)}.whole{margin-top:12px;border:1px solid var(--ink)}
 .place{display:block;width:100%;padding:0;border:0;background:none;text-align:left;color:var(--dim);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}button.place:hover{text-decoration:underline}
-.own{display:flex;gap:4px;margin-left:-8px}.own .chip{display:inline-flex;gap:5px;align-items:center;padding:0 8px}.own svg{width:15px;height:15px}
+.head{display:flex;gap:8px;align-items:center}.head .place{flex:1;min-width:0}.list .chip{display:inline-flex;gap:5px;align-items:center;padding:0 8px}.list svg{width:15px;height:15px}.edit{margin-left:-8px}.remove{flex-shrink:0;margin:-6px -8px -6px 0}
 #write{position:absolute;z-index:9;width:min(340px,calc(100vw - 16px));padding:12px}#write.drop{outline:2px dashed var(--act)}.target{margin-bottom:6px;color:var(--dim);font-size:12px}
 textarea{display:block;width:100%;resize:vertical;padding:10px;border:1px solid var(--dim);border-radius:0;background:var(--paper);color:var(--ink);font:inherit}textarea:focus-visible{outline-offset:-1px}
 .shots{display:flex;flex-wrap:wrap;gap:6px}.shots:not(:empty){margin:8px 0}.shots button{padding:0;border:1px solid var(--line);background:none;position:relative}.shots button::after{content:"×";position:absolute;right:2px;top:2px;width:18px;line-height:18px;border-radius:3px;background:var(--ink);color:var(--paper);font-size:12px}
@@ -182,6 +183,7 @@ const comments=(()=>{
   const byId=id=>document.getElementById(id),one=(s,r)=>$(s,r)[0];
   const panel=byId('comments'),box=byId('write'),bar=byId('send'),toggle=byId('comment-list'),header=one('.bar');
   const text=one('textarea',box),shots=one('.shots',box),picker=one('input',box);
+  const ask=byId('ask');
   const send=one('.send',bar),status=one('[role=status]',bar),newer=one('.newer',bar);
   // Without the server there is nobody to send to.
   const offline=location.protocol==='file:';
@@ -218,21 +220,33 @@ const comments=(()=>{
   }));
   const drawImages=()=>{thumbnails(shots,images,sent.includes(opened)?null:i=>{images.splice(i,1);drawImages()});refresh()};
   const item=(c,done)=>{
-    const li=document.createElement('li'),t=c.target,pictures=make('div','shots','');
+    const li=document.createElement('li'),t=c.target,pictures=make('div','shots',''),head=make('div','head','');
     const place=make('button','place',t?t.section+'：'+(t.selected||t.paragraph):'記事全体');
     place.onclick=()=>{if(t){reveal(t.pane);t.pane.jump(t.row)}};
     thumbnails(pictures,c.images);
-    li.append(place,make('p','',c.text),...(c.images.length?[pictures]:[]));
+    head.append(place);
+    li.append(head,make('p','',c.text),...(c.images.length?[pictures]:[]));
     if(!done){
-      const own=byId('own').content.firstElementChild.cloneNode(true),[edit,drop]=own.children;
+      const [edit,drop]=byId('own').content.cloneNode(true).children;
       edit.onclick=()=>{
         const from=edit.getBoundingClientRect();
         keep();
         if(t){reveal(t.pane);t.pane.jump(t.row)}
         open(t,t?near(t):from,c);
       };
-      drop.onclick=()=>{if(opened===c)close();list.splice(list.indexOf(c),1);draw()};
-      li.append(own);
+      drop.onclick=()=>{
+        one('.ok',ask).onclick=()=>{
+          ask.close();
+          // It may have been sent while the question was open.
+          if(!list.includes(c))return;
+          if(opened===c)close();
+          list.splice(list.indexOf(c),1);
+          draw();
+        };
+        ask.showModal();
+      };
+      head.append(drop);
+      li.append(edit);
     }
     return li;
   };
@@ -326,6 +340,8 @@ const comments=(()=>{
   document.body.classList.toggle('offline',offline);
   toggle.onclick=()=>{panel.hidden=!panel.hidden;document.body.classList.toggle('commenting',!panel.hidden);draw()};
   one('.close',panel).onclick=toggle.onclick;
+  one('.cancel',ask).onclick=()=>ask.close();
+  ask.onclick=e=>{if(e.target===ask)ask.close()};
   one('.whole',panel).onclick=e=>{keep();open(null,e.target.getBoundingClientRect())};
   one('.add',box).onclick=keep;
   one('.cancel',box).onclick=close;
@@ -621,14 +637,16 @@ function shortcut(e){
   hideTip();
   if(e.key==='Escape')cards.forEach(c=>c.hidden=true);
   if(!e.altKey||e.metaKey||e.ctrlKey||e.isComposing||e.target.closest('textarea,input'))return;
+  // The question has to be answered first.
+  if(document.getElementById('ask').open)return;
   const key=KEY_OF[e.code]||e.code;
   // With Shift, the arrows select text. What these do would be hidden behind the list of the keys.
-  if(key.startsWith('Arrow')&&e.shiftKey||keys.open&&/^Arrow|KeyC/.test(key))return;
+  if(key.startsWith('Arrow')&&e.shiftKey||keys.open&&/^Arrow|Key[CM]/.test(key))return;
   const button=buttonOf(key);
   if(!button)return;
   e.preventDefault();
-  // Held down, these would only flicker.
-  if(!e.repeat||!['/','KeyA','KeyC','KeyD','KeyL','ArrowLeft','ArrowRight'].includes(key))button.click();
+  // Held down, these would only flicker, or open the article many times.
+  if(!e.repeat||!['/','KeyA','KeyC','KeyD','KeyL','KeyM','KeyO','ArrowLeft','ArrowRight'].includes(key))button.click();
 }
 addEventListener('keydown',shortcut);
 const flash=(button,copied)=>{
