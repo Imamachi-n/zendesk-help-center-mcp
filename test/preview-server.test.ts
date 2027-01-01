@@ -1,11 +1,26 @@
 import { request } from 'node:http';
-import { expect, it } from 'vitest';
+import { beforeEach, expect, it } from 'vitest';
 import { PreviewServer } from '../src/preview-server.js';
 
 const ID = `chg_${'a'.repeat(24)}`;
 const PORT = 42574;
 const pages = new Map([[ID, '<h1>下書き</h1>']]);
-const start = () => new PreviewServer(async (id) => pages.get(id), PORT);
+let received: unknown[];
+beforeEach(() => {
+  received = [];
+});
+const start = () =>
+  new PreviewServer(
+    {
+      read: async (id) => pages.get(id),
+      state: () => ({ unread: received.length > 0 }),
+      comment: async (_id, sent) => {
+        if (sent === 'bad') throw new Error('使えない画像');
+        received.push(sent);
+      },
+    },
+    PORT,
+  );
 
 /** fetch does not allow changing the Host header. */
 const status = (url: string, options: { method?: string; host?: string } = {}) =>
@@ -56,4 +71,31 @@ it('moves to another port when one is taken, and reuses its own', async () => {
   const second = await b.link(ID);
   expect(second).not.toBe(first);
   expect(await status(second!)).toBe(200);
+});
+
+it('takes comments from its own page only', async () => {
+  const link = (await start().link(ID))!;
+  const own = { origin: new URL(link).origin, 'content-type': 'application/json' };
+  const post = (headers: Record<string, string>, body = '"a"', url = `${link}/comments`) =>
+    fetch(url, { method: 'POST', headers, body });
+
+  for (const headers of [
+    { ...own, origin: 'https://evil.example' },
+    { ...own, origin: 'null' },
+    { 'content-type': 'application/json' },
+    // A form or a simple request can be sent from any website without asking first.
+    { ...own, 'content-type': 'text/plain' },
+  ]) {
+    expect((await post(headers)).status, JSON.stringify(headers)).toBe(404);
+  }
+  const unknown = link.replace(ID, `chg_${'b'.repeat(24)}`);
+  expect((await post(own, '"a"', `${unknown}/comments`)).status).toBe(404);
+  expect(await status(`${link}/state`, { host: 'evil.example' })).toBe(404);
+  expect(received).toEqual([]);
+
+  expect(await (await post(own)).json()).toEqual({ unread: true });
+  expect(received).toEqual(['a']);
+  const refused = await post(own, '"bad"');
+  expect([refused.status, await refused.text()]).toEqual([400, '使えない画像']);
+  expect((await post(own, '{')).status).toBe(400);
 });

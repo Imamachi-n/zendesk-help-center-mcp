@@ -26,6 +26,8 @@ export interface PreviewView {
   kind: ChangeKind;
   locale: string;
   title: string;
+  /** The HTML to paste into the Zendesk editor. */
+  body: string;
   rows: Row[];
   warnings: string[];
   /** The article in its source language next to this translation. */
@@ -46,6 +48,7 @@ const CSP = [
   "default-src 'none'",
   'img-src https: http: data:',
   "style-src 'unsafe-inline'",
+  "connect-src 'self'",
   `script-src 'sha256-${createHash('sha256').update(PAGE_SCRIPT).digest('base64')}'`,
 ].join('; ');
 
@@ -61,7 +64,7 @@ const isNew = (view: PreviewView) =>
  */
 export function renderPreviewPage(page: PreviewPage): string {
   const several = page.views.length > 1;
-  const controls = `<button class="chip" id="change-id" title="変更 ID をコピー">${esc(page.changeId)}</button><button class="chip" id="theme"></button>`;
+  const controls = `<button class="chip" id="comment-all">コメント</button><button class="chip" id="change-id" title="変更 ID をコピー">${esc(page.changeId)}</button><button class="chip" id="theme"></button>`;
   const tabs = page.views.map((view, i) => {
     const alert = view.warnings.length
       ? `<em title="警告 ${view.warnings.length} 件">${view.warnings.length}</em>`
@@ -74,13 +77,42 @@ export function renderPreviewPage(page: PreviewPage): string {
 <body>
 ${several ? `<div class="langs"><div role="tablist" aria-label="言語">${tabs.join('')}</div>${controls}</div>` : ''}
 ${page.views.map((view) => renderView(page, view, several ? '' : controls)).join('\n')}
+${COMMENTS}
 <script>${PAGE_SCRIPT}</script></body></html>
 `;
+}
+
+const COMMENTS = `<aside id="comments" aria-label="Claude へのコメント" hidden>
+<div class="heading"><b>Claude へのコメント</b><button class="close" aria-label="閉じる">×</button></div>
+<div class="body"><ol class="sent"></ol><ol class="list"></ol>
+<div class="write"><div class="target"></div><textarea rows="4" aria-label="コメント" placeholder="直してほしいことを書く。画像は貼り付けかドラッグでも入れられる"></textarea><div class="shots"></div>
+<div class="tools"><label class="chip">画像を選ぶ<input type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple></label><button class="chip add">ほかの場所にもコメントする</button></div></div></div>
+<div class="foot"><p role="status"></p><a class="newer" hidden>直したプレビューを開く</a><button class="send">Claude に送る</button></div></aside>`;
+
+/** For text that is already in Zendesk, because pasting needs an article to paste into. */
+function renderCopy(page: PreviewPage, view: PreviewView): { button: string; steps: string } {
+  if (page.articleId === null) return { button: '', steps: '' };
+  const editor = `${page.baseUrl}knowledge/articles/${page.articleId}/${view.locale}`;
+  const retitled = view.rows[0]?.type !== 'same';
+  const steps = [
+    `<a href="${esc(editor)}" target="_blank" rel="noreferrer">編集画面を開く</a>。言語が${languageName(view.locale)}になっていることを確かめる`,
+    'ソースコード表示に切り替え、すべて選んで貼り付ける',
+    retitled ? `タイトルも変える <button class="chip title-copy">タイトルをコピー</button>` : '',
+    '「保存」を押す。「公開」は押さない',
+  ];
+  return {
+    button: `<button class="chip main copy" data-html="${esc(view.body)}" data-base="${esc(page.baseUrl)}">Zendesk 用にコピー</button>`,
+    steps: `<div class="paste" role="status" hidden><b>コピーしました。次は Zendesk で</b><ol>${steps
+      .filter(Boolean)
+      .map((step) => `<li>${step}</li>`)
+      .join('')}</ol></div>`,
+  };
 }
 
 function renderView(page: PreviewPage, view: PreviewView, controls: string): string {
   const count = (...types: Row['type'][]) => view.rows.filter((r) => types.includes(r.type)).length;
   const problems = view.source?.pairs.filter((p) => p.problem).length ?? 0;
+  const copy = renderCopy(page, view);
   const facts = [
     `<span class="tag">${KIND_LABELS[view.kind]}</span>`,
     page.articleId === null ? '' : `<span>記事 ${page.articleId}</span>`,
@@ -89,7 +121,7 @@ function renderView(page: PreviewPage, view: PreviewView, controls: string): str
       ? `<span>${view.rows.length} 段落</span>`
       : `<span>${count('add', 'del', 'mod')} か所の変更</span><span>追加 ${count('add', 'mod')} ・ 削除 ${count('del', 'mod')}</span>`,
     view.source ? `<span>原文との違い ${problems} か所</span>` : '',
-    controls,
+    `<span class="actions">${copy.button}${controls}</span>`,
   ];
   const warnings = view.warnings.map((w) => `<li>${esc(w)}</li>`).join('');
   // Every paragraph of a new translation is new, so comparing it with nothing would only be noise.
@@ -97,7 +129,7 @@ function renderView(page: PreviewPage, view: PreviewView, controls: string): str
     ...(view.source && isNew(view) ? [] : [renderChanges(page, view)]),
     ...(view.source ? [renderTranslation(page, view.source, view.locale)] : []),
   ];
-  return `<section class="view"><header class="top"><h1>${esc(view.title)}</h1><div class="facts">${facts.join('')}</div>
+  return `<section class="view" data-locale="${esc(view.locale)}"><header class="top"><h1>${esc(view.title)}</h1><div class="facts">${facts.join('')}</div>${copy.steps}
 ${warnings ? `<div class="warns" role="note"><b>反映する前に確認</b><ul>${warnings}</ul></div>` : ''}</header>
 ${panes.map((pane) => renderPane(pane, panes.length > 1)).join('\n')}</section>`;
 }
@@ -276,7 +308,7 @@ function renderFrame(
 ): string {
   const doc = `<!doctype html><html lang="${esc(locale)}"><meta charset="utf-8"><base href="${esc(page.baseUrl)}" target="_blank"><style>${ARTICLE_CSS}</style><body${alone ? ' class="new"' : ''}>${body}</body></html>`;
   // allow-same-origin lets the page measure and scroll the frame. Scripts stay blocked without allow-scripts.
-  return `<iframe title="${title}" sandbox="allow-same-origin" srcdoc="${esc(doc)}"></iframe>`;
+  return `<div class="sheet"><iframe title="${title}" sandbox="allow-same-origin" srcdoc="${esc(doc)}"></iframe><div class="marks"></div></div>`;
 }
 
 function renderBlock(b: Block, html: string, pictures: Map<string, string>): string {
@@ -290,7 +322,7 @@ function renderBlock(b: Block, html: string, pictures: Map<string, string>): str
       return `<div class="tr">${html.replaceAll('\u2002', '')}</div>`;
     case 'img':
       return isPublicImage(b.src)
-        ? `<img src="${esc(pictures.get(b.src) ?? b.src)}" alt="${esc(b.text)}">`
+        ? `<img src="${esc(pictures.get(b.src) ?? b.src)}" alt="${esc(b.text)}" data-src="${esc(b.src)}">`
         : `<div class="media">アップロードしていない画像: ${esc(b.src)}</div>`;
     case 'embed':
       return `<div class="media">動画などの埋め込み: ${esc(b.src)}</div>`;

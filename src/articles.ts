@@ -1,5 +1,6 @@
 import path from 'node:path';
 import * as z from 'zod/v4';
+import { CommentInbox, readComments } from './comments.js';
 import type { Config } from './config.js';
 import { alignBlocks, diffLines, toBlocks } from './diff.js';
 import { findWarnings, headings, images, links, removedFrom } from './html.js';
@@ -12,6 +13,8 @@ import type { DraftContent, Section, Translation, ZendeskClient } from './zendes
 
 const MAX_DIFF_LINES = 200;
 const MAX_SECTION_DEPTH = 10;
+// Claude Code gives up on a tool that says nothing for 30 minutes.
+const COMMENT_TIMEOUT_MS = 25 * 60 * 1000;
 
 interface Container {
   name: string;
@@ -83,13 +86,45 @@ export class Articles {
   readonly #workspace: Workspace;
   readonly #baseUrl: string;
   readonly #previews: PreviewServer;
+  readonly #inbox = new CommentInbox();
+  /** The newest preview of the same text, by what it is a preview of. */
+  readonly #newest = new Map<string, string>();
+  readonly #subjects = new Map<string, string>();
 
   constructor(config: Config, zendesk: ZendeskClient) {
     this.#config = config;
     this.#zendesk = zendesk;
     this.#workspace = new Workspace(config.workspace);
-    this.#previews = new PreviewServer((id) => this.#workspace.readPreview(id));
+    this.#previews = new PreviewServer({
+      read: (id) => this.#workspace.readPreview(id),
+      state: (id) => {
+        const newest = this.#newest.get(this.#subjects.get(id) ?? '');
+        return {
+          listening: this.#inbox.listening,
+          unread: this.#inbox.hasUnread(id),
+          newer: newest === id ? undefined : newest,
+        };
+      },
+      comment: async (id, sent) =>
+        this.#inbox.add(
+          await readComments(id, sent, (bytes, extension) =>
+            this.#workspace.saveCommentImage(id, bytes, extension),
+          ),
+        ),
+    });
     this.#baseUrl = `https://${config.subdomain}.zendesk.com/`;
+  }
+
+  waitForComments(signal?: AbortSignal) {
+    return this.#inbox.take(COMMENT_TIMEOUT_MS, signal);
+  }
+
+  /** The link of a preview. Pages of earlier versions of the same text point to it from now on. */
+  #publishPreview(changeId: string, where: number | string, locales: string[]) {
+    const subject = `${where} ${locales.join()}`;
+    this.#subjects.set(changeId, subject);
+    this.#newest.set(subject, changeId);
+    return this.#previews.link(changeId);
   }
 
   async search(query: string, locale: string | undefined, limit: number) {
@@ -213,7 +248,11 @@ export class Articles {
     });
     return {
       changeId,
-      previewUrl: await this.#previews.link(changeId),
+      previewUrl: await this.#publishPreview(
+        changeId,
+        articleId,
+        prepared.map((p) => p.change.locale),
+      ),
       languages: prepared.map((p) => ({
         locale: p.change.locale,
         kind: p.change.kind,
@@ -374,15 +413,16 @@ export class Articles {
         saved: false,
         reason:
           'This translation is published. The Zendesk API can only overwrite the live page or take it offline, so nothing was sent. A person can save it as a draft in the Zendesk editor, which keeps the live page unchanged.',
+        previewUrl: await this.#previews.link(changeId),
         pasteFile: path.join(dir, 'after.html'),
         title,
         articleUrl: `${this.#baseUrl}hc/${locale}/articles/${articleId}`,
         caution:
           '貼り付けると、変えていない画像やリンクの書き方も変わることがある。数か所の修正なら、編集画面で直接直すほうがよい',
         steps: [
-          '記事のページを開き、「記事を編集」を押す',
-          `言語が ${locale} になっていることを確かめる`,
-          'ソースコード表示に切り替え、中身をすべて選んで pasteFile の中身に置き換える',
+          'previewUrl の画面で「Zendesk 用にコピー」を押す（または pasteFile の中身をコピーする）',
+          `「編集画面を開く」を押し、言語が ${locale} になっていることを確かめる`,
+          'ソースコード表示に切り替え、中身をすべて選んで貼り付ける',
           `タイトルを「${title}」にする`,
           '「保存」を押す。「公開」は押さない',
         ],
@@ -553,6 +593,7 @@ export class Articles {
       kind,
       locale,
       title: after.title,
+      body: after.body,
       rows,
       warnings,
       source: source && pairs && { locale: source.locale, pairs },
@@ -579,7 +620,11 @@ export class Articles {
     const dir = this.#workspace.changeDir(changeId);
     return {
       changeId,
-      previewUrl: await this.#previews.link(changeId),
+      previewUrl: await this.#publishPreview(
+        changeId,
+        change.articleId ?? `section ${change.sectionId}`,
+        [change.locale],
+      ),
       kind: change.kind,
       canSaveAsDraft: change.kind !== 'update_published',
       title: { before: change.baseTitle, after: after.title },

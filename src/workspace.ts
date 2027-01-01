@@ -104,6 +104,15 @@ export class Workspace {
     return readFile(real);
   }
 
+  /** Inside the workspace, so that a picture from a comment can also go into the article. */
+  async saveCommentImage(changeId: string, bytes: Buffer, extension: string) {
+    const dir = path.join(this.changeDir(changeId), 'comments');
+    const file = path.join(dir, `${sha256(bytes).slice(0, 16)}.${extension}`);
+    await mkdir(dir, { recursive: true });
+    await writeFile(file, bytes);
+    return file;
+  }
+
   /** Keeps a copy of an uploaded picture, because its URL only works for people logged in to Zendesk. */
   async rememberUpload(bytes: Buffer, upload: Omit<Upload, 'file'>, extension: string) {
     const file = `${sha256(bytes)}.${extension}`;

@@ -90,6 +90,7 @@ it('offers no tool to publish, unpublish, archive or delete', async () => {
     'save_draft',
     'search_articles',
     'upload_image',
+    'wait_for_comments',
   ]);
 });
 
@@ -98,6 +99,94 @@ it('searches without returning bodies or markup', async () => {
   expect(result.results[0]).toMatchObject({ id: 100, snippet: 'メンバーを招待' });
   expect(JSON.stringify(result)).not.toContain('BODY SHOULD NOT');
   expect(zendesk.requests[0]?.query.get('locale')).toBe('ja');
+});
+
+describe('wait_for_comments', () => {
+  const PNG =
+    'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+  const comment = (text: string, images: string[] = []) => ({
+    locale: 'ja',
+    section: '招待',
+    paragraph: '段落',
+    selected: '',
+    text,
+    images,
+  });
+  const send = (url: string, comments: unknown[]) =>
+    fetch(`${url}/comments`, {
+      method: 'POST',
+      headers: { origin: new URL(url).origin, 'content-type': 'application/json' },
+      body: JSON.stringify({ comments }),
+    });
+  const previewed = async (added: string) => {
+    await ok('get_article', { article_id: 100 });
+    return ok('preview_change', preview(await edit('ja', (html) => html + added)));
+  };
+
+  it('hands over text and pictures, and points the old page to the new preview', async () => {
+    const first = await previewed('<p>a</p>');
+    const waiting = client.callTool({ name: 'wait_for_comments', arguments: {} });
+    const state = async () => (await fetch(`${first.previewUrl}/state`)).json();
+    await expect.poll(state).toEqual({ listening: true, unread: false });
+
+    expect((await send(first.previewUrl, [comment('短く', [PNG]), comment('消して')])).status).toBe(
+      200,
+    );
+    const { content } = await waiting;
+    const { comments } = JSON.parse(content[0]?.type === 'text' ? content[0].text : '');
+    expect(comments).toMatchObject([
+      {
+        comment: '短く',
+        changeId: first.changeId,
+        locale: 'ja',
+        about: { section: '招待', paragraph: '段落' },
+        images: [{ width: 1, height: 1 }],
+      },
+      { comment: '消して', images: [] },
+    ]);
+    expect(content[2]).toMatchObject({ type: 'image', mimeType: 'image/png' });
+    // Inside the workspace, so the same picture can be uploaded for the article.
+    const file = path.relative(workspace, comments[0].images[0].file);
+    expect(file).toMatch(/^changes\/chg_\w+\/comments\/\w+\.png$/);
+    expect(await state()).toEqual({ listening: false, unread: false });
+
+    const second = await ok(
+      'preview_change',
+      preview(await edit('ja', (html) => `${html}<p>b</p>`)),
+    );
+    expect(await state()).toMatchObject({ newer: second.changeId });
+    expect(await (await fetch(`${second.previewUrl}/state`)).json()).not.toHaveProperty('newer');
+  });
+
+  it('keeps comments that nobody was waiting for, also when a call is cancelled', async () => {
+    const { previewUrl } = await previewed('<p>a</p>');
+    const cancel = new AbortController();
+    const cancelled = client.callTool(
+      { name: 'wait_for_comments', arguments: {} },
+      { signal: cancel.signal },
+    );
+    const state = async () => (await fetch(`${previewUrl}/state`)).json();
+    await expect.poll(state).toMatchObject({ listening: true });
+    cancel.abort();
+    await expect(cancelled).rejects.toThrow();
+    await expect.poll(state).toMatchObject({ listening: false });
+
+    await send(previewUrl, [comment('あとで')]);
+    expect(await state()).toMatchObject({ unread: true });
+    expect((await ok('wait_for_comments', {})).comments).toMatchObject([{ comment: 'あとで' }]);
+  });
+
+  it('takes none of the comments when one cannot be used', async () => {
+    const { previewUrl } = await previewed('<p>a</p>');
+    const svg = `data:image/png;base64,${Buffer.from('<svg/>').toString('base64')}`;
+    const response = await send(previewUrl, [comment('a'), comment('b', [svg])]);
+    expect([response.status, await response.text()]).toEqual([
+      400,
+      expect.stringContaining('1 枚目の画像'),
+    ]);
+    expect((await send(previewUrl, [comment('  ')])).status).toBe(400);
+    expect(await (await fetch(`${previewUrl}/state`)).json()).toMatchObject({ unread: false });
+  });
 });
 
 describe('get_article', () => {

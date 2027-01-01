@@ -6,18 +6,27 @@ const HOST = '127.0.0.1';
 const FIRST_PORT = 41574;
 const FIXED_PORTS = 10;
 const ANY_FREE_PORT = 0;
+const MAX_REQUEST_BYTES = 60 * 1024 * 1024;
+
+export interface PreviewPages {
+  read: (changeId: string) => Promise<string | undefined>;
+  /** What the page shows after comments were sent. */
+  state: (changeId: string) => object;
+  /** Throws when the comments cannot be used. The message is shown to the person who wrote them. */
+  comment: (changeId: string, sent: unknown) => Promise<void>;
+}
 
 /**
  * Gives previews a link that opens in the browser. They can show unpublished text, so only this computer can
  * connect, and there is no list: a page is only found by its change id.
  */
 export class PreviewServer {
-  readonly #read: (changeId: string) => Promise<string | undefined>;
+  readonly #pages: PreviewPages;
   readonly #firstPort: number;
   #origin: Promise<string | undefined> | undefined;
 
-  constructor(read: (changeId: string) => Promise<string | undefined>, firstPort = FIRST_PORT) {
-    this.#read = read;
+  constructor(pages: PreviewPages, firstPort = FIRST_PORT) {
+    this.#pages = pages;
     this.#firstPort = firstPort;
   }
 
@@ -45,26 +54,57 @@ export class PreviewServer {
   }
 
   async #respond(request: IncomingMessage, response: ServerResponse) {
-    const headers = {
-      'Cache-Control': 'no-store',
-      'Cross-Origin-Resource-Policy': 'same-origin',
-      'Referrer-Policy': 'no-referrer',
-      'X-Content-Type-Options': 'nosniff',
-      'X-Frame-Options': 'DENY',
-    };
-    const port = request.socket.localPort;
-    const changeId = /^\/(chg_[0-9a-f]{24})$/.exec(request.url ?? '')?.[1];
-    // A website can point its own domain at 127.0.0.1. Its requests still carry that domain here.
-    const local = request.headers.host === `${HOST}:${port}`;
-    const page = request.method === 'GET' && local && changeId && (await this.#read(changeId));
-    if (page) {
-      response.writeHead(200, { ...headers, 'Content-Type': 'text/html; charset=utf-8' }).end(page);
-    } else {
+    const send = (status: number, type: string, body: string) => {
       response
-        .writeHead(404, { ...headers, 'Content-Type': 'text/plain; charset=utf-8' })
-        .end('プレビューが見つかりません。もう一度プレビューを作ってください。');
+        .writeHead(status, {
+          'Cache-Control': 'no-store',
+          'Cross-Origin-Resource-Policy': 'same-origin',
+          'Referrer-Policy': 'no-referrer',
+          'X-Content-Type-Options': 'nosniff',
+          'X-Frame-Options': 'DENY',
+          'Content-Type': `${type}; charset=utf-8`,
+        })
+        .end(body);
+    };
+    const host = `${HOST}:${request.socket.localPort}`;
+    const [, changeId, part] =
+      /^\/(chg_[0-9a-f]{24})(?:\/(state|comments))?$/.exec(request.url ?? '') ?? [];
+    // A website can point its own domain at 127.0.0.1. Its requests still carry that domain here.
+    const local = request.headers.host === host;
+    const page = local && changeId ? await this.#pages.read(changeId) : undefined;
+    if (changeId && page !== undefined) {
+      const state = () => JSON.stringify(this.#pages.state(changeId));
+      if (request.method === 'GET' && !part) return send(200, 'text/html', page);
+      if (request.method === 'GET' && part === 'state') {
+        return send(200, 'application/json', state());
+      }
+      // Comments are instructions to the AI client, so no other website may send them.
+      const own =
+        request.headers.origin === `http://${host}` &&
+        request.headers['content-type'] === 'application/json';
+      if (request.method === 'POST' && part === 'comments' && own) {
+        try {
+          await this.#pages.comment(changeId, JSON.parse(await readText(request)));
+        } catch (error) {
+          return send(400, 'text/plain', error instanceof Error ? error.message : String(error));
+        }
+        return send(200, 'application/json', state());
+      }
     }
+    send(404, 'text/plain', 'プレビューが見つかりません。もう一度プレビューを作ってください。');
   }
+}
+
+async function readText(request: IncomingMessage): Promise<string> {
+  const chunks: Buffer[] = [];
+  let length = 0;
+  for await (const chunk of request as AsyncIterable<Buffer>) {
+    length += chunk.length;
+    // Reads on, because a browser only shows the answer once everything was sent.
+    if (length <= MAX_REQUEST_BYTES) chunks.push(chunk);
+  }
+  if (length > MAX_REQUEST_BYTES) throw new Error('画像が大きすぎます。減らして送ってください。');
+  return Buffer.concat(chunks).toString('utf8');
 }
 
 function listen(server: Server, port: number): Promise<boolean> {
