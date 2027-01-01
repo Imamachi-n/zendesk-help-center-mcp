@@ -1,103 +1,110 @@
-// Warm = before, cool = after, in both themes. Avoids red/green, which some readers cannot tell apart.
-// Light: dark frame around a white article. Dark: deep sea, article included.
-const ARTICLE_COLORS = `
-:root{color-scheme:light;--paper:#fff;--ink:#1d212b;--dim:#586073;--line:#d6dae3;--void:#f5f6f9;--fold:#eef1f5;--fold-ink:#454d60;--focus:#127a96;--comment:#ffe680;
---before:#fdf4e5;--before-mark:#f7cd8a;--before-ink:#804a00;--after:#e7f5fa;--after-mark:#a5dcec;--after-ink:#0b5a72}
-:root[data-theme=dark]{color-scheme:dark;--paper:#11232f;--ink:#e6f1f5;--dim:#9cb4c0;--line:#25404f;--void:#0e1e29;--fold:#172c39;--fold-ink:#a9c1cc;--focus:#76e0d0;--comment:#6b5c12;
---before:#33251f;--before-mark:#86452f;--before-ink:#ffb89b;--after:#0f3438;--after-mark:#156a68;--after-ink:#84e6d8}`;
+// A red pencil for before and a blue one for after, as in a proof. Not red and green, which some readers cannot tell apart.
+// Color only ever means before, after, or a comment (the highlighter). Everything else is ink on paper, set apart by lines.
+const COLORS = `
+:root{color-scheme:light;--paper:#fff;--ink:#161616;--dim:#666662;--line:#dcdcd8;--fold:#f3f3f0;--comment:#ffe866;
+--before:#fdeeea;--before-ink:#c4290a;--after:#e9f0fa;--after-ink:#0b4a94}
+:root[data-theme=dark]{color-scheme:dark;--paper:#191918;--ink:#ecebe6;--dim:#a09f99;--line:#393936;--fold:#252523;--comment:#4a3d00;
+--before:#35201a;--before-ink:#ff8a6b;--after:#1a2a3d;--after-ink:#8fbff5}`;
 
-export const PAGE_CSS = `${ARTICLE_COLORS}
-:root{--bar:52px;--head:#15171e;--head-dim:#a4aabc;--tag:#7cd3ea;--tag-ink:#0d2a33;--chip:#282c38;--chip-on:#363b4a;--chip-ink:#dde1ec;--warn-ink:#f3cd8e;
---side:#1c1f28;--side-ink:#eceef4;--side-dim:#a4aabc;--side-line:#343947;--badge:#2a2f3c;--badge-ink:#c5cbda;--label:#3f4557;--label-before:#5c4427;--label-after:#1d4858;--side-before:#f3bd6a;--side-after:#8cddf2}
-:root[data-theme=dark]{--head:#08131b;--head-dim:#9cb4c0;--tag:#76e0d0;--tag-ink:#06312b;--chip:#1a3240;--chip-on:#254656;--chip-ink:#d5e6ed;--warn-ink:#ffc2a6;
---side:#11232f;--side-ink:#e6f1f5;--side-dim:#9cb4c0;--side-line:#25404f;--badge:#172c39;--badge-ink:#a9c1cc;--label:#2b4d5e;--label-before:#4f3229;--label-after:#12504f;--side-before:#ffb89b;--side-after:#84e6d8}
+export const PAGE_CSS = `${COLORS}
+:root{--bar:60px;--act:var(--after-ink);--act-on:#083a75;--act-ink:#fff}
+:root[data-theme=dark]{--act-on:#b0d2f9;--act-ink:#10233a}
 *{box-sizing:border-box}[hidden]{display:none!important}
-body{margin:0;font:14px/1.6 system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;color:var(--ink);background:var(--paper)}
-button{font:inherit;color:inherit;cursor:pointer}:focus-visible{outline:2px solid var(--tag);outline-offset:-2px}
+body{margin:0;font:14px/1.6 system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;color:var(--ink);background:var(--paper);-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;cursor:pointer}:focus-visible{outline:2px solid var(--act);outline-offset:-2px}
+h1,.nav b,.cols,.sec.has{font-feature-settings:"palt"}
 /* Stays while the page scrolls. What is below it scrolls away, so nothing has to change size. */
-.bar{position:sticky;top:0;z-index:10;display:flex;gap:20px;align-items:center;height:var(--bar);padding:0 28px;background:var(--head);color:#fff}
-h1{margin:0;font-size:18px;line-height:1.4}.bar h1{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.tabs{display:flex;flex:1;min-width:0;align-self:stretch;overflow-x:auto}.tabs button{flex-shrink:0;border:0;border-bottom:3px solid transparent;background:none;padding:3px 14px 0;color:var(--head-dim)}.tabs button:hover{color:#fff}.tabs [aria-selected=true]{border-color:var(--tag);color:#fff;font-weight:700}
-.tabs em{margin-left:8px;padding:0 7px;border-radius:99px;background:var(--warn-ink);color:var(--head);font-style:normal;font-size:12px;font-weight:700}
-.actions{display:flex;gap:8px;align-items:center}.actions button{display:inline-flex;gap:7px;align-items:center;min-height:34px;white-space:nowrap;font-size:13px}
-.original{display:inline-flex;gap:5px;align-items:center;color:var(--tag);text-underline-offset:3px}.original svg{width:13px;height:13px}
-.bar svg,.original svg,.unfold svg{flex-shrink:0;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.bar svg,.unfold svg{width:16px;height:16px}.unfold{display:inline-flex;gap:6px;align-items:center}.unfold:not(.open) .fold,.unfold.open .spread{display:none}
-.actions em{min-width:20px;padding:0 6px;border-radius:99px;background:var(--tag);color:var(--tag-ink);font-style:normal;font-size:12px;font-weight:700;line-height:20px;text-align:center}.actions em:empty{display:none}
+.bar{position:sticky;top:0;z-index:10;display:flex;gap:20px;align-items:center;height:var(--bar);padding:0 32px;background:var(--paper)}
+h1{margin:0;font-size:22px;line-height:1.4;letter-spacing:.01em}.bar h1{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tabs{display:flex;flex:1;gap:24px;min-width:0;align-self:stretch;overflow-x:auto}.tabs button{flex-shrink:0;border:0;border-bottom:3px solid transparent;background:none;padding:3px 0 0;color:var(--dim)}.tabs button:hover{color:var(--ink)}.tabs [aria-selected=true]{border-color:var(--ink);color:var(--ink);font-weight:700}
+.tabs em{margin-left:8px;color:var(--before-ink);font-style:normal;font-size:13px;font-weight:700}
+.chip{min-height:30px;padding:0 12px;border:0;border-radius:3px;background:none;color:var(--ink);font-size:13px}.chip:hover{background:var(--fold)}
+.main{background:var(--act);color:var(--act-ink);font-weight:700}.main:hover{background:var(--act-on)}
+.actions{display:flex;gap:4px;align-items:center}.actions button{display:inline-flex;gap:7px;align-items:center;min-height:34px;white-space:nowrap}.actions .main{margin-left:12px;padding:0 16px}
+.actions em{color:var(--before-ink);font-style:normal;font-size:14px;font-weight:700;line-height:20px}.actions em:empty{display:none}
+svg{flex-shrink:0;width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8}
 #theme{justify-content:center;width:38px;padding:0}#theme svg{width:18px;height:18px}
 :root[data-theme=dark] .moon,:root:not([data-theme=dark]) .sun{display:none}
-.top{display:grid;gap:10px;padding:2px 28px 14px;background:var(--head);color:#fff}.top:has(h1){padding-top:10px}
-.facts{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;color:var(--head-dim);font-size:13px}
-.tag{background:var(--tag);color:var(--tag-ink);border-radius:6px;padding:2px 10px;font-weight:700}
-.chip{font-size:12px;min-height:30px;background:var(--chip);color:var(--chip-ink);border:0;border-radius:6px;padding:0 12px}.chip:hover{background:var(--chip-on)}
-.warns{display:flex;flex-wrap:wrap;gap:2px 16px;padding:10px 14px;background:var(--chip);border-radius:8px;color:var(--warn-ink);font-size:13px}
-.warns ul{flex:1 1 320px;margin:0;padding-left:18px;overflow-wrap:anywhere}
-.wrap{display:grid;grid-template-columns:290px minmax(0,1fr);border-top:1px solid var(--side-line)}
-.side{position:sticky;top:var(--bar);align-self:start;height:calc(100vh - var(--bar));overflow:auto;overscroll-behavior:contain;padding:0 12px 20px;color-scheme:dark;background:var(--side);color:var(--side-ink)}
-.nav{position:sticky;top:0;z-index:1;display:flex;gap:6px;align-items:center;margin:0 -12px 6px;padding:8px 12px 8px 22px;background:var(--side);font-variant-numeric:tabular-nums}
-.nav b{margin-right:auto;font-size:13px}.nav span{color:var(--side-dim);font-size:13px}.nav button{width:36px;height:34px;border:1px solid var(--side-line);background:none;border-radius:8px}.nav button:hover{background:var(--badge)}
-.side ol{list-style:none;margin:0;padding:0}.side ol ol{margin-bottom:6px}
-.side li button{display:flex;gap:10px;align-items:center;width:100%;min-height:36px;padding:5px 10px;text-align:left;border:0;background:none;border-radius:8px;font-size:13px;line-height:1.5}.side li button:hover{background:var(--badge)}
+.unfold{display:inline-flex;gap:6px;align-items:center}.unfold:not(.open) .fold,.unfold.open .spread{display:none}
+.top{display:grid;gap:12px;padding:0 32px 22px}.top:has(h1){padding-top:10px}
+.facts{display:flex;flex-wrap:wrap;gap:4px 20px;align-items:center;color:var(--dim);font-size:13px}.tag{color:var(--ink);font-weight:700}
+.original{display:inline-flex;gap:5px;align-items:center;color:var(--ink);text-decoration-thickness:1px;text-underline-offset:3px}.original svg{width:13px;height:13px}
+.warns{display:flex;flex-wrap:wrap;gap:2px 16px;padding:9px 14px;border:1.5px solid var(--before-ink);font-size:13px}.warns b{color:var(--before-ink)}
+.warns ul{flex:1 1 320px;margin:0;padding:0;list-style:none;overflow-wrap:anywhere}
+.wrap{display:grid;grid-template-columns:264px minmax(0,1fr);gap:32px;padding:0 32px}
+.side{position:sticky;top:var(--bar);align-self:start;height:calc(100vh - var(--bar));overflow:auto;overscroll-behavior:contain;padding-bottom:24px}
+/* As high as .cols, so that the lines of both go on across the page. */
+.nav,.cols{height:46px;border-bottom:1px solid var(--ink);background:var(--paper);font-size:14px}
+.nav{position:sticky;top:0;z-index:1;display:flex;gap:6px;align-items:center;margin-bottom:8px;border-top:3px solid var(--ink);font-variant-numeric:tabular-nums}
+.nav b{margin-right:auto}.nav span{color:var(--dim);font-size:13px}.nav button{width:28px;height:28px;border:0;border-radius:3px;background:none}.nav button:hover{background:var(--fold)}
+.side ol{list-style:none;margin:0;padding:0}.side ol ol{margin-bottom:10px}
+.side li button{display:flex;gap:8px;width:100%;min-height:32px;padding:5px 6px;text-align:left;border:0;background:none;font-size:13px;line-height:1.5}.side li button:hover{background:var(--fold)}
 .side li button span{min-width:0;overflow-wrap:anywhere}
-.sec{justify-content:space-between;color:var(--side-dim)}.sec.has{color:var(--side-ink);font-weight:700}
-.sec em{flex-shrink:0;min-width:22px;text-align:center;font-style:normal;font-size:12px;background:var(--badge);color:var(--badge-ink);border-radius:99px}
-.change b{flex-shrink:0;width:62px;padding:2px 0;border-radius:5px;background:var(--label);font-size:11px;line-height:1.5;text-align:center}.change.add b{background:var(--label-after);color:var(--side-after)}.change.del b{background:var(--label-before);color:var(--side-before)}
-.change :is(ins,del){text-decoration:none}.change del{color:var(--side-dim)}
-.change span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.side .change[aria-current=true]{background:var(--badge);border-radius:0 8px 8px 0;box-shadow:inset 3px 0 var(--tag)}
-.cols{position:sticky;top:var(--bar);z-index:4;display:flex;background:var(--paper);border-bottom:1px solid var(--line);font-size:13px;font-weight:700}
-.cols>span{flex:1;padding:10px 24px 10px 38px}.cols>span+span{border-left:1px solid var(--line)}.cols .from{color:var(--before-ink)}.cols .to{color:var(--after-ink)}.cols .buttons{position:absolute;right:12px;top:6px;display:flex;gap:6px;font-weight:400}
+.side li .sec{justify-content:space-between;align-items:center;padding-inline:0;color:var(--dim)}.side li .has{color:var(--ink);font-weight:700}
+.sec em{flex-shrink:0;color:var(--dim);font-style:normal;font-weight:400}
+.side li .change{align-items:baseline}.change b{flex-shrink:0;min-width:30px;color:var(--dim);font-size:12px}.change.add b,.change ins{color:var(--after-ink)}.change.del b,.change del{color:var(--before-ink)}.change ins{text-decoration:none}
+.change span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.side .change[aria-current=true]{background:var(--fold)}.change[aria-current=true] span{font-weight:600}
+.cols{position:sticky;top:var(--bar);z-index:4;display:flex;font-weight:700}
+.cols>span{flex:1;display:flex;align-items:center;padding:0 24px 0 32px;border-top:3px solid var(--ink)}.cols>span+span{box-shadow:inset 1px 0 var(--line)}.cols .from{border-color:var(--before-ink);color:var(--before-ink)}.cols .to{border-color:var(--after-ink);color:var(--after-ink)}.cols .buttons{position:absolute;right:0;top:9px;display:flex;gap:6px;font-weight:400}
 iframe{display:block;width:100%;border:0;height:80vh;background:var(--paper)}
-.main{background:var(--tag);color:var(--tag-ink);font-weight:700}.main:hover{background:var(--tag);filter:brightness(1.1)}
+#write,#send,.paste{background:var(--paper);border:1px solid var(--ink);border-radius:3px;box-shadow:0 6px 24px #0000001f;font-size:13px}
+.close{width:34px;height:34px;border:0;border-radius:3px;background:none;font-size:18px}.close:hover{background:var(--fold)}
 .paste{position:absolute;right:12px;top:calc(100% + 8px);width:min(440px,calc(100vw - 24px));padding:12px 44px 14px 16px}.paste .close{position:absolute;right:6px;top:6px}/* Catches clicks on the frame, which the page does not hear. It lies behind the buttons of the bar. */
 .bar:has(.paste:not([hidden]))::before{content:"";position:fixed;inset:0;z-index:-1}
-.paste ol{margin:4px 0 0;padding-left:20px}.paste a{color:var(--tag)}.paste .chip{min-height:24px;background:var(--chip-on)}
-#comments{position:fixed;z-index:10;inset:var(--bar) 0 0 auto;width:min(360px,100vw);display:flex;flex-direction:column;background:var(--side);color:var(--side-ink);border-left:1px solid var(--side-line);color-scheme:dark;font-size:13px}
-#comments .heading{display:flex;align-items:center;justify-content:space-between;padding:10px 10px 10px 18px;border-bottom:1px solid var(--side-line);font-size:14px}.close{width:34px;height:34px;border:0;border-radius:8px;background:none;font-size:18px}.close:hover{background:var(--badge)}
-#comments .body{flex:1;overflow:auto;padding:4px 18px 170px}#comments ol{list-style:none;margin:0;padding:0}#comments li{padding:12px 0;border-bottom:1px solid var(--side-line);overflow-wrap:anywhere}#comments li p{margin:4px 0 6px;white-space:pre-wrap}.sent,.empty{color:var(--side-dim)}.whole{margin-top:12px}
-.place{display:block;width:100%;padding:0;border:0;background:none;text-align:left;color:var(--side-dim);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}button.place:hover{text-decoration:underline}
-#comments li .chip{min-height:26px;margin-right:6px}
-#write,#send,.paste{background:var(--side);color:var(--side-ink);border:1px solid var(--side-line);border-radius:12px;box-shadow:0 10px 32px #0006;color-scheme:dark;font-size:13px}
-#write{position:absolute;z-index:9;width:min(340px,calc(100vw - 16px));padding:12px}#write.drop{outline:2px dashed var(--tag)}.target{margin-bottom:6px;color:var(--side-dim);font-size:12px}
-textarea{display:block;width:100%;resize:vertical;padding:10px;border:1px solid var(--side-line);border-radius:8px;background:var(--head);color:var(--side-ink);font:inherit}
-.shots{display:flex;flex-wrap:wrap;gap:6px}.shots:not(:empty){margin:8px 0}.shots button{padding:0;border:1px solid var(--side-line);border-radius:6px;background:none;position:relative}.shots button::after{content:"×";position:absolute;right:2px;top:2px;width:18px;line-height:18px;border-radius:9px;background:var(--head);color:#fff;font-size:12px}
-.shots img{display:block;height:56px;max-width:110px;object-fit:cover;border-radius:5px}li .shots img{border:1px solid var(--side-line)}
-.tools{display:flex;gap:6px;margin-top:8px}.tools label{display:inline-flex;align-items:center;margin-right:auto;cursor:pointer}.tools label:focus-within{outline:2px solid var(--tag)}.tools input{position:absolute;width:1px;height:1px;opacity:0}.tools .main:disabled{background:var(--badge);color:var(--side-dim);cursor:default;filter:none}
-#send{position:fixed;z-index:11;right:16px;bottom:16px;width:min(328px,calc(100vw - 32px));padding:12px;display:grid;gap:8px}#send p{margin:0}#send p:empty{display:none}#send .send,.newer{display:block;width:100%;padding:9px;border:0;border-radius:8px;background:var(--tag);color:var(--tag-ink);font-weight:700;text-align:center;text-decoration:none}#send .send:disabled{background:var(--badge);color:var(--side-dim);cursor:default}
+.paste ol{margin:4px 0 0;padding-left:20px}.paste a{color:var(--act)}.paste .chip{min-height:24px;border:1px solid var(--line)}
+#comments{position:fixed;z-index:10;inset:var(--bar) 0 0 auto;width:min(360px,100vw);display:flex;flex-direction:column;background:var(--paper);border-left:1px solid var(--ink);font-size:13px}
+#comments .heading{display:flex;align-items:center;justify-content:space-between;padding:10px 10px 10px 18px;border-bottom:1px solid var(--ink);font-size:14px}
+#comments .body{flex:1;overflow:auto;padding:4px 18px 170px}#comments ol{list-style:none;margin:0;padding:0}#comments li{padding:12px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}#comments li p{margin:4px 0 6px;white-space:pre-wrap}.sent,.empty{color:var(--dim)}.whole{margin-top:12px;border:1px solid var(--ink)}
+.place{display:block;width:100%;padding:0;border:0;background:none;text-align:left;color:var(--dim);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}button.place:hover{text-decoration:underline}
+.own{display:flex;gap:4px;margin-left:-8px}.own .chip{display:inline-flex;gap:5px;align-items:center;padding:0 8px}.own svg{width:15px;height:15px}
+#write{position:absolute;z-index:9;width:min(340px,calc(100vw - 16px));padding:12px}#write.drop{outline:2px dashed var(--act)}.target{margin-bottom:6px;color:var(--dim);font-size:12px}
+textarea{display:block;width:100%;resize:vertical;padding:10px;border:1px solid var(--dim);border-radius:0;background:var(--paper);color:var(--ink);font:inherit}textarea:focus-visible{outline-offset:-1px}
+.shots{display:flex;flex-wrap:wrap;gap:6px}.shots:not(:empty){margin:8px 0}.shots button{padding:0;border:1px solid var(--line);background:none;position:relative}.shots button::after{content:"×";position:absolute;right:2px;top:2px;width:18px;line-height:18px;border-radius:3px;background:var(--ink);color:var(--paper);font-size:12px}
+.shots img{display:block;height:56px;max-width:110px;object-fit:cover}li .shots img{border:1px solid var(--line)}
+.tools{display:flex;gap:6px;margin-top:8px}.tools label{display:inline-flex;gap:5px;align-items:center;margin-right:auto;border:1px solid var(--line);cursor:pointer}.tools label:focus-within{outline:2px solid var(--act)}.tools input{position:absolute;width:1px;height:1px;opacity:0}
+#send{position:fixed;z-index:11;right:16px;bottom:16px;width:min(328px,calc(100vw - 32px));padding:12px;display:grid;gap:8px}#send p{margin:0}#send p:empty{display:none}.send,.newer{display:block;width:100%;padding:9px;border:0;border-radius:3px;background:var(--act);color:var(--act-ink);font-weight:700;text-align:center;text-decoration:none}.send:hover,.newer:hover{background:var(--act-on)}
+.tools .main:disabled,#send .send:disabled{background:var(--fold);color:var(--dim);cursor:default}
 @media(min-width:1100px){.commenting .view{margin-right:360px}}
-@media(max-width:900px){.wrap{grid-template-columns:1fr}.side{position:static;height:auto;max-height:240px}.bar{gap:12px;padding:0 14px}.top{padding-inline:14px}}
-@media(max-width:700px){.actions>button:not(.said)>span{display:none}.cols>span{padding-left:14px}.cols>span+span{display:none}.cols .from{font-size:0}.cols .from::after{content:"− 変更前　+ 変更後";font-size:13px;color:var(--ink)}}
+@media(max-width:900px){.wrap{grid-template-columns:minmax(0,1fr);gap:20px;padding:0 16px}.side{position:static;height:auto;max-height:240px}.bar{gap:12px;padding:0 16px}.bar h1{font-size:19px}.top{padding-inline:16px}}
+@media(max-width:700px){.actions>button:not(.said)>span{display:none}.tabs em span{display:none}.actions .main{margin-left:4px;padding:0 12px}}
+/* By the width of the article and not of the window, as in the frame: the comments also make it narrower. */
+main{container-type:inline-size}@container(max-width:640px){.cols>span{padding-left:0}.cols>span+span{display:none}.cols .from{border-image:linear-gradient(90deg,var(--before-ink) 50%,var(--after-ink) 50%) 1;font-size:0}.cols .from::after{content:"− 変更前　+ 変更後";font-size:13px;color:var(--ink)}}
 `;
 
-export const ARTICLE_CSS = `${ARTICLE_COLORS}
+export const ARTICLE_CSS = `${COLORS}
 *{box-sizing:border-box}html{overflow:hidden}
-body{display:flow-root;margin:0;background:var(--paper);color:var(--ink);font:15px/1.85 system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;overflow-wrap:anywhere}
+body{display:flow-root;margin:0;background:var(--paper);color:var(--ink);font:16px/1.85 system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;overflow-wrap:anywhere;-webkit-font-smoothing:antialiased}
 .row{display:grid;grid-template-columns:1fr 1fr}.new .row{grid-template-columns:1fr}
-.half{position:relative;min-width:0;padding:9px 24px 9px 38px}.half+.half{border-left:1px solid var(--line)}
-.old{background:var(--before)}.now{background:var(--after)}.void{background:var(--void)}
-.old::before,.now::before{position:absolute;left:12px;width:16px;text-align:center;font-weight:700}.old::before{content:"−";color:var(--before-ink)}.now::before{content:"+";color:var(--after-ink)}
-.check{background:var(--before)}.check::before{content:"!";position:absolute;left:12px;width:16px;text-align:center;font-weight:700;color:var(--before-ink)}
-.k-h1,.k-h2{padding-top:24px}.k-h3,.k-h4,.k-h5,.k-h6{padding-top:16px}
-.title{font-size:21px;font-weight:700;line-height:1.45}h1,h2,h3,h4,h5,h6,p,pre,blockquote{margin:0;line-height:1.5}p{line-height:inherit}
-h1{font-size:20px}h2{font-size:19px}h3{font-size:17px}h4,h5,h6{font-size:15px}pre{white-space:pre-wrap;font-size:13px}blockquote{border-left:3px solid var(--line);padding-left:14px;color:var(--dim)}
+.half{position:relative;min-width:0;padding:9px 28px 9px 32px}.half+.half{border-left:1px solid var(--line)}
+/* Only a whole paragraph gets a background. Where a few words changed, the marks on the words are enough. */
+.del>.old,.check{background:var(--before)}.add>.now{background:var(--after)}
+.old::before,.now::before,.check::before{position:absolute;left:8px;width:16px;text-align:center;font-weight:700;color:var(--before-ink)}.old::before{content:"−"}.now::before{content:"+";color:var(--after-ink)}.check::before{content:"!"}
+/* All of a new article is new, so marking every paragraph would only be noise. */
+.new .now{background:none}.new .now::before{content:none}
+.void::after{color:var(--dim);font-size:14px}.add>.void::after{content:"（なし）"}.del>.void::after{content:"（削除）"}.pair>.void:first-child::after{content:"（原文になし）"}.pair>.void:last-child::after{content:"（訳なし）"}
+.k-h1,.k-h2{padding-top:30px}.k-h3,.k-h4,.k-h5,.k-h6{padding-top:20px}
+.title,h1,h2,h3,h4,h5,h6{margin:0;font-size:16px;font-weight:700;line-height:1.5;letter-spacing:.01em;font-feature-settings:"palt"}.title{font-size:24px;line-height:1.45}h1{font-size:22px}h2{font-size:21px}h3{font-size:17px}
+p,pre,blockquote{margin:0}p,.li{text-wrap:pretty}pre{white-space:pre-wrap;font-size:13px;line-height:1.5}blockquote{border-left:3px solid var(--line);padding-left:14px;color:var(--dim);line-height:1.5}
 .li{display:flex;gap:10px}.li>i{font-style:normal;min-width:1.3em;text-align:right;color:var(--dim)}
-.tr{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);border:1px solid var(--line);background:var(--paper)}.tr>span{padding:7px 12px}.tr>span+span{border-left:1px solid var(--line)}.tr [data-cell=th]{font-weight:700;background:var(--fold)}
+.tr{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);border:1px solid var(--line)}.tr>span{padding:7px 12px}.tr>span+span{border-left:1px solid var(--line)}.tr [data-cell=th]{font-weight:700;background:var(--fold)}
 /* The rows of a table touch and share a border, also when the other side is higher. */
 .k-tr{display:grid;grid-template:1fr/minmax(0,1fr);padding-block:0}.k-tr.first{padding-top:9px}.k-tr.last{padding-bottom:9px}.k-tr:not(.first)>.tr{margin-top:-1px}
 .k-tr::before{top:8px}.k-tr.first::before{top:17px}.k-tr>.note{padding-bottom:8px}
-img{max-width:100%;height:auto;display:block;border:1px solid var(--line);border-radius:4px}a{color:var(--after-ink)}
-.media{padding:12px 14px;background:var(--fold);border:1px dashed var(--dim);border-radius:4px;font-size:13px}
-ins,del{color:var(--ink);text-decoration:none;border-radius:3px;padding:1px 2px}ins{background:var(--after-mark)}del{background:var(--before-mark)}
+img{max-width:100%;height:auto;display:block;border:1px solid var(--line)}a{color:inherit;text-decoration-color:var(--dim);text-underline-offset:3px}
+.media{padding:12px 14px;background:var(--fold);border:1px dashed var(--dim);font-size:13px}
+ins,del{padding:1px 0}ins{color:var(--after-ink);text-decoration:none;box-shadow:inset 0 -2px var(--after-ink);-webkit-box-decoration-break:clone;box-decoration-break:clone}del{color:var(--before-ink);text-decoration:line-through 2px}
 .note{font-size:13px;line-height:1.6;margin-top:4px;color:var(--dim)}code{font:12px ui-monospace,Menlo,monospace}
-summary{list-style:none;cursor:pointer;-webkit-user-select:none;user-select:none;background:var(--fold);color:var(--fold-ink);font-size:13px;padding:8px 24px 8px 38px;border-block:1px solid var(--line)}details:first-child>summary{border-top:0}summary::-webkit-details-marker{display:none}
-summary span{display:flex;align-items:center;gap:8px;margin-left:-28px}summary svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+summary{display:flex;align-items:center;gap:14px;list-style:none;cursor:pointer;-webkit-user-select:none;user-select:none;padding:12px 0 12px 32px;color:var(--dim);font-size:13px}summary::-webkit-details-marker{display:none}summary:hover{color:var(--ink)}summary::after{content:"";flex:1;border-top:1px dashed var(--dim);opacity:.6}
+summary span{display:flex;align-items:center;gap:8px;margin-left:-26px}summary svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8}
 /* Only the column where the mouse last went down can be selected. data-column keeps it so after the release,
    or the other column would be colored too until the script has read the selection. Delaying it with a
    transition does not work in WebKit. */
 :root:has(.half:first-child:active) .half+.half,:root:has(.half+.half:active) .half:first-child:not(:last-child),
 :root[data-column=left]:not(:has(.half:active)) .half+.half,:root[data-column=right]:not(:has(.half:active)) .half:first-child:not(:last-child){-webkit-user-select:none;user-select:none}
 details[open] .closed,details:not([open]) .opened{display:none}
-::highlight(comment){background-color:var(--comment)}.noted{outline:4px solid var(--comment)}
-.hit{position:relative}.hit::after{content:"";position:absolute;inset:0;border:2px solid var(--focus);pointer-events:none}
-@media(max-width:640px){.row{grid-template-columns:1fr}.half{padding-right:14px}.half+.half{border-left:0}.void,.same .half:first-child:not(:last-child){display:none}}
+::highlight(comment){background-color:var(--comment)}.noted{outline:5px solid var(--comment)}
+.hit{position:relative}.hit::after{content:"";position:absolute;inset:0;border:2px solid var(--ink);pointer-events:none}
+@media(max-width:640px){.row{grid-template-columns:1fr}.half{padding-inline:26px 5px}.half+.half{border-left:0}.old::before,.now::before,.check::before{left:2px}.void,.same .half:first-child:not(:last-child){display:none}}
 /* Articles set text colors for a white page, which would vanish on a dark one. */
 :root[data-theme=dark] .half :is([style],[color],[bgcolor]){color:inherit!important;background-color:transparent!important}
 `;
@@ -167,7 +174,7 @@ const comments=(()=>{
     thumbnails(pictures,c.images);
     li.append(place,make('p','',c.text),...(c.images.length?[pictures]:[]));
     if(!done){
-      const edit=make('button','chip','書き直す'),drop=make('button','chip','消す');
+      const own=byId('own').content.firstElementChild.cloneNode(true),[edit,drop]=own.children;
       edit.onclick=()=>{
         const from=edit.getBoundingClientRect();
         keep();
@@ -175,7 +182,7 @@ const comments=(()=>{
         open(t,t?near(t):from,c);
       };
       drop.onclick=()=>{if(opened===c)close();list.splice(list.indexOf(c),1);draw()};
-      li.append(edit,drop);
+      li.append(own);
     }
     return li;
   };
@@ -205,7 +212,7 @@ const comments=(()=>{
     text.readOnly=done;
     one('.add',box).hidden=one('.tools label',box).hidden=done;
     one('.add',box).textContent=draft?'更新':'追加';
-    one('.cancel',box).textContent=draft?'閉じる':'やめる';
+    one('.cancel',box).textContent=done?'閉じる':'キャンセル';
     one('.target',box).textContent=done?'送ったコメント':draft?'書いたコメント':!place?'記事全体へのコメント':place.selected?'選んだ文へのコメント':'画像へのコメント';
     box.hidden=false;
     drawImages();

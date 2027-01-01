@@ -284,6 +284,20 @@ describe(name, () => {
     await page.locator('#write').waitFor({ state: 'hidden' });
   });
 
+  it('edits and deletes a comment from the list', async () => {
+    await select(RIGHT);
+    await write('はじめ');
+    await page.locator('#comment-list').click();
+    const comments = page.locator('#comments .list li');
+    await comments.getByRole('button', { name: '編集' }).click();
+    expect(await page.locator('#write textarea').inputValue()).toBe('はじめ');
+    await write('直した');
+    expect(await comments.locator('p').allTextContents()).toEqual(['直した']);
+    await comments.getByRole('button', { name: '削除' }).click();
+    expect(await comments.count()).toBe(0);
+    expect(await page.locator('#comment-list em').textContent()).toBe('');
+  });
+
   it('opens a comment from its mark, to read, change or only look', async () => {
     const box = page.locator('#write textarea');
     const click = async (text: string, column: number) => {
@@ -454,7 +468,7 @@ describe(name, () => {
     const labels = page.locator('.side .change b');
     expect((await labels.allTextContents()).sort()).toEqual(['削除', '変更', '追加'].sort());
 
-    /** WCAG contrast: of each text with what is behind it, and of each label with its row. */
+    /** WCAG contrast of each text with what is behind it. */
     const measure = () =>
       page.evaluate(() => {
         const rgb = (color: string) => color.match(/[\d.]+/g)!.map(Number);
@@ -489,20 +503,36 @@ describe(name, () => {
               behind(el),
             ),
           })),
-          labels: [...document.querySelectorAll('.side .change b')].map((el) => ({
-            text: el.textContent,
-            contrast: contrast(behind(el), behind(el.parentElement)),
-          })),
         };
       });
     for (const index of [0, 1, 2]) {
       await labels.nth(index).click();
       await page.mouse.move(900, 20);
-      const { texts, labels: shown } = await measure();
+      const { texts } = await measure();
       expect(texts.length).toBeGreaterThan(20);
       expect(texts.filter((t) => t.contrast < 4.5)).toEqual([]);
-      expect(shown.filter((l) => l.contrast < 1.25)).toEqual([]);
     }
+  });
+
+  it('names as many columns as the article shows, also next to the comments', async () => {
+    const columns = async () => {
+      const named = await page.locator('.cols > span:visible').count();
+      const shown = await page
+        .frameLocator('iframe')
+        .locator('.row.mod')
+        .first()
+        .evaluate((row) => getComputedStyle(row).gridTemplateColumns.split(' ').length);
+      return [named, shown];
+    };
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await expect.poll(columns).toEqual([2, 2]);
+    await page.locator('#comment-list').click();
+    await expect.poll(columns).toEqual([1, 1]);
+    await page.locator('#comment-list').click();
+    await page.setViewportSize({ width: 690, height: 720 });
+    await expect.poll(columns).toEqual([2, 2]);
+    await page.setViewportSize({ width: 390, height: 720 });
+    await expect.poll(columns).toEqual([1, 1]);
   });
 
   it('joins the rows of a table, and only those', async () => {

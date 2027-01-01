@@ -70,7 +70,7 @@ export function renderPreviewPage(page: PreviewPage): string {
   const pasteable = page.articleId !== null;
   const tabs = page.views.map((view, i) => {
     const alert = view.warnings.length
-      ? `<em title="警告 ${view.warnings.length} 件">${view.warnings.length}</em>`
+      ? `<em title="警告 ${view.warnings.length} 件"><span>要確認 </span>${view.warnings.length}</em>`
       : '';
     return `<button role="tab" data-view="${i}">${languageName(view.locale)}${alert}</button>`;
   });
@@ -79,7 +79,7 @@ export function renderPreviewPage(page: PreviewPage): string {
 <meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,"><title>${title} の変更</title><style>${PAGE_CSS}</style></head>
 <body>
 <header class="bar">${several ? `<div class="tabs" role="tablist" aria-label="言語">${tabs.join('')}</div>` : `<h1 title="${title}">${title}</h1>`}
-<div class="actions">${pasteable ? `<button class="chip main copy">${ICONS.copy}<span>Zendesk 用にコピー</span></button>` : ''}<button class="chip" id="comment-list" aria-label="コメント一覧">${ICONS.comment}<span>コメント一覧</span><em></em></button><button class="chip" id="theme">${ICONS.moon}${ICONS.sun}</button></div>
+<div class="actions"><button class="chip" id="comment-list" aria-label="コメント一覧">${ICONS.comment}<span>コメント一覧</span><em></em></button><button class="chip" id="theme">${ICONS.moon}${ICONS.sun}</button>${pasteable ? `<button class="chip main copy">${ICONS.copy}<span>Zendesk 用にコピー</span></button>` : ''}</div>
 ${pasteable ? page.views.map((view) => renderPasteSteps(page, view)).join('\n') : ''}</header>
 ${page.views.map((view) => renderView(page, view, several)).join('\n')}
 ${COMMENTS}
@@ -99,6 +99,11 @@ const ICONS = {
   external: icon(
     '<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
   ),
+  picture: icon(
+    '<path d="M4 4h16a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM3 17l5-5 4 4 3-3 6 5"/><circle cx="15.5" cy="8.5" r="1.5"/>',
+  ),
+  edit: icon('<path d="M4 20l1-5L16 4l4 4L9 19zM13 7l4 4"/>'),
+  remove: icon('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/>'),
   spread: icon('<path d="M12 9.5V2M8 6l4-4 4 4M12 14.5V22M8 18l4 4 4-4"/>', 'spread'),
   fold: icon('<path d="M12 1.5V9M8 5l4 4 4-4M12 22.5V15M8 19l4-4 4 4"/>', 'fold'),
   moon: icon('<path d="M20.5 14.5A8.5 8.5 0 1 1 9.5 3.5a7 7 0 0 0 11 11z"/>', 'moon'),
@@ -111,9 +116,10 @@ const ICONS = {
 const COMMENTS = `<aside id="comments" aria-label="コメント一覧" hidden>
 <div class="heading"><b>コメント一覧</b><button class="close" aria-label="閉じる">×</button></div>
 <div class="body"><p class="empty">まだコメントはありません。記事の文を選ぶか、画像を押すと書けます。</p><ol class="sent"></ol><ol class="list"></ol><button class="chip whole">記事全体にコメントする</button></div></aside>
+<template id="own"><div class="own"><button class="chip">${ICONS.edit}編集</button><button class="chip">${ICONS.remove}削除</button></div></template>
 <div id="write" role="dialog" aria-label="コメントを書く" hidden><div class="target"></div>
 <textarea rows="3" aria-label="コメント" placeholder="直してほしいことを書く（画像も貼れる）"></textarea><div class="shots"></div>
-<div class="tools"><label class="chip">画像<input type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple></label><button class="chip cancel">やめる</button><button class="chip main add" title="⌘ / Ctrl + Enter">追加</button></div></div>
+<div class="tools"><label class="chip">${ICONS.picture}画像<input type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple></label><button class="chip cancel">キャンセル</button><button class="chip main add" title="⌘ / Ctrl + Enter">追加</button></div></div>
 <div id="send" hidden><p role="status"></p><a class="newer" hidden>直したプレビューを開く</a><button class="send"></button></div>`;
 
 const editorUrl = (page: PreviewPage, locale: string) =>
@@ -127,7 +133,7 @@ function renderOriginal(page: PreviewPage, { kind, original }: PreviewView): str
     : `${page.baseUrl}hc/${original.locale}/articles/${page.articleId}`;
   const name =
     kind === 'add_translation' ? '原文の記事' : original.draft ? '元の下書き' : '元の記事';
-  return `<a class="original" href="${esc(url)}" target="_blank" rel="noreferrer" title="${name}を Zendesk で開く">${name} ${page.articleId}${ICONS.external}</a>`;
+  return `<a class="original" href="${esc(url)}" target="_blank" rel="noreferrer" title="${name}（${page.articleId}）を Zendesk で開く">${name}${ICONS.external}</a>`;
 }
 
 /** What to do in the Zendesk editor after copying. */

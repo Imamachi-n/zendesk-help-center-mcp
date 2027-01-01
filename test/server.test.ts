@@ -392,17 +392,17 @@ describe('preview_change', () => {
     };
     const published = await edit('ja', (html) => `${html}<p>a</p>`);
     const page = 'https://example.zendesk.com/hc/ja/articles/100';
-    expect(await link(published)).toEqual(['元の記事 100', page]);
+    expect(await link(published)).toEqual(['元の記事', page]);
 
     await writeFile(path.join(workspace, 'th.html'), '<p>เพิ่ม</p>');
     const thai = { locale: 'th', title: 'เชิญ' };
-    expect(await link('th.html', thai)).toEqual(['原文の記事 100', page]);
+    expect(await link('th.html', thai)).toEqual(['原文の記事', page]);
 
     token = 'token';
     zendesk.article.th = { title: 'เชิญ', body: '<p>เดิม</p>', draft: true };
     await ok('get_article', { article_id: 100, locale: 'th' });
     expect(await link('th.html', thai)).toEqual([
-      '元の下書き 100',
+      '元の下書き',
       'https://example.zendesk.com/knowledge/articles/100/th',
     ]);
   });
