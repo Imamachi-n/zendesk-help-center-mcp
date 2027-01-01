@@ -95,7 +95,7 @@ export class Articles {
     );
     return {
       id: article.id,
-      url: article.html_url,
+      url: `${this.#baseUrl}hc/${article.source_locale}/articles/${article.id}`,
       sectionId: article.section_id,
       sourceLocale: article.source_locale,
       visibleToEveryone: article.user_segment_id === null,
@@ -213,6 +213,8 @@ export class Articles {
         pasteFile: path.join(dir, 'after.html'),
         title,
         articleUrl: `${this.#baseUrl}hc/${locale}/articles/${articleId}`,
+        caution:
+          '貼り付けると、変えていない画像やリンクの書き方も変わることがある。数か所の修正なら、編集画面で直接直すほうがよい',
         steps: [
           '記事のページを開き、「記事を編集」を押す',
           `言語が ${locale} になっていることを確かめる`,

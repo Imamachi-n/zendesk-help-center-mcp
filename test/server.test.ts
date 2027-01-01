@@ -97,6 +97,13 @@ describe('get_article', () => {
     expect(await readFile(result.translations[0].file, 'utf8')).toBe(zendesk.article.ja?.body);
   });
 
+  it('links to the article in its source language, whichever translation comes first', async () => {
+    const { ja, 'en-us': en } = zendesk.article;
+    zendesk.articles[100]!.translations = { 'en-us': en!, ja: ja! };
+    const { url } = await ok('get_article', { article_id: 100 });
+    expect(url).toBe('https://example.zendesk.com/hc/ja/articles/100');
+  });
+
   it('reports requested locales that do not exist', async () => {
     const result = await ok('get_article', { article_id: 100, locales: ['ja', 'th'] });
     expect(result.notFound).toEqual(['th']);
