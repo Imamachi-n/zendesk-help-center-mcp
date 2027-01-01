@@ -9,10 +9,11 @@ import { FakeZendesk } from '../fake-zendesk.js';
 
 const FIRST = '一つ目の段落です。左と右の列に同じ文が並びます。';
 const SECOND = '二つ目の段落です。ここまでをまとめて選びます。';
+const ROLE = '役割ごとに、できることが違います。';
 const BODY = [
   '<h2 id="h_a">招待</h2>',
   `<p>${FIRST}</p><p>${SECOND}</p>`,
-  '<table><tr><th>役割</th></tr><tr><td>管理者 &lt;全員&gt;</td></tr></table>',
+  `<table><tr><th>${ROLE}</th></tr><tr><td>管理者 &lt;全員&gt;</td></tr></table>`,
   '<p><img src="/hc/article_attachments/1" alt="追加"></p>',
   ...Array.from({ length: 12 }, (_, i) => `<p>変えていない段落 ${i}</p>`),
   '<h2 id="h_b">最後</h2><p>終わり。</p>',
@@ -502,6 +503,33 @@ describe(name, () => {
       expect(texts.filter((t) => t.contrast < 4.5)).toEqual([]);
       expect(shown.filter((l) => l.contrast < 1.25)).toEqual([]);
     }
+  });
+
+  it('joins the rows of a table, and only those', async () => {
+    const file = path.join(workspace, 'articles/100/ja/new.html');
+    // The first row is now higher on the right than on the left.
+    const changed = BODY.replace(
+      ROLE,
+      `${ROLE}招待するときに選び、後から設定の画面で変えられます。`,
+    );
+    const added = '<table><tr><td>次の表</td></tr><tr><td>その二行目</td></tr></table>';
+    await writeFile(file, changed.replace('</table>', `</table>${added}`));
+    const { previewUrl } = await articles.previewChange(100, { locale: 'ja', bodyPath: file });
+    await page.goto(previewUrl!, { waitUntil: 'commit' });
+    await ready();
+    await page.locator('.unfold').click();
+    const gaps = (column: string) =>
+      page
+        .frameLocator('iframe')
+        .locator(`.half:${column}-child .tr`)
+        .evaluateAll((rows) =>
+          rows.slice(1).map((row, i) => {
+            const gap = row.getBoundingClientRect().top - rows[i]!.getBoundingClientRect().bottom;
+            return gap > 10 ? 'apart' : Math.abs(gap) <= 1.1 ? 'joined' : gap;
+          }),
+        );
+    expect(await gaps('first')).toEqual(['joined']);
+    expect(await gaps('last')).toEqual(['joined', 'apart', 'joined']);
   });
 
   it('keeps the title and the buttons in place while scrolling', async () => {

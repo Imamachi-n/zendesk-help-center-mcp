@@ -80,6 +80,9 @@ body{display:flow-root;margin:0;background:var(--paper);color:var(--ink);font:15
 h1{font-size:20px}h2{font-size:19px}h3{font-size:17px}h4,h5,h6{font-size:15px}pre{white-space:pre-wrap;font-size:13px}blockquote{border-left:3px solid var(--line);padding-left:14px;color:var(--dim)}
 .li{display:flex;gap:10px}.li>i{font-style:normal;min-width:1.3em;text-align:right;color:var(--dim)}
 .tr{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);border:1px solid var(--line);background:var(--paper)}.tr>span{padding:7px 12px}.tr>span+span{border-left:1px solid var(--line)}.tr [data-cell=th]{font-weight:700;background:var(--fold)}
+/* The rows of a table touch and share a border, also when the other side is higher. */
+.k-tr{display:grid;grid-template:1fr/minmax(0,1fr);padding-block:0}.k-tr.first{padding-top:9px}.k-tr.last{padding-bottom:9px}.k-tr:not(.first)>.tr{margin-top:-1px}
+.k-tr::before{top:8px}.k-tr.first::before{top:17px}.k-tr>.note{padding-bottom:8px}
 img{max-width:100%;height:auto;display:block;border:1px solid var(--line);border-radius:4px}a{color:var(--after-ink)}
 .media{padding:12px 14px;background:var(--fold);border:1px dashed var(--dim);border-radius:4px;font-size:13px}
 ins,del{color:var(--ink);text-decoration:none;border-radius:3px;padding:1px 2px}ins{background:var(--after-mark)}del{background:var(--before-mark)}

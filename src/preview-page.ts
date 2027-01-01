@@ -332,7 +332,7 @@ function renderTranslation(
 
 const VOID = '<div class="half void"></div>';
 const renderHalf = (b: Block, className: string, html: string) =>
-  `<div class="half k-${b.kind} ${className}">${html}</div>`;
+  `<div class="half k-${b.kind} ${className}${b.firstRow ? ' first' : ''}${b.lastRow ? ' last' : ''}">${html}</div>`;
 
 function renderFrame(
   page: PreviewPage,

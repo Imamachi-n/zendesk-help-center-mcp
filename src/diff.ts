@@ -18,6 +18,9 @@ export interface Block {
   src: string;
   depth: number;
   marker: string;
+  /** Where a table begins and ends, so that its rows can be drawn as one. */
+  firstRow: boolean;
+  lastRow: boolean;
 }
 
 /** Either unchanged text, or text replaced at that position. */
@@ -68,6 +71,8 @@ export function toBlocks(title: string, html: string): Block[] {
       src: '',
       depth: 0,
       marker: '',
+      firstRow: false,
+      lastRow: false,
       ...block,
       section,
       line: blocks.length + 1,
@@ -158,7 +163,12 @@ export function toBlocks(title: string, html: string): Block[] {
         addContent(name, openingTag(node), node.innerHTML);
       } else if (WRAPPERS.has(name)) {
         flush();
+        const start = blocks.length;
         visit(node, 0);
+        if (name === 'table') {
+          const rows = blocks.slice(start).filter((b) => b.kind === 'tr');
+          if (rows.length) rows[0]!.firstRow = rows.at(-1)!.lastRow = true;
+        }
       } else {
         inline += String(node);
       }
