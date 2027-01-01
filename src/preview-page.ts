@@ -38,8 +38,6 @@ export function renderPreviewPage(page: PreviewPage): string {
   const total = count('add', 'del', 'mod');
   const plus = count('add', 'mod');
   const minus = count('del', 'mod');
-  const greens = total ? Math.round((5 * plus) / (plus + minus)) : 0;
-  const squares = '<i class="g"></i>'.repeat(greens) + '<i class="r"></i>'.repeat(5 - greens);
   const isNew = page.kind === 'add_translation';
   const warnings = page.warnings.map((w) => `<li>${esc(w)}</li>`).join('');
   const hasFolds = foldUnchanged(page.rows).some((group) => group.folded);
@@ -50,9 +48,9 @@ export function renderPreviewPage(page: PreviewPage): string {
 <body>
 <header class="top"><h1>${esc(page.title)}</h1><div class="facts">
 <span class="tag">${isNew ? '翻訳を追加' : '翻訳を更新'}</span><span>記事 ${page.articleId}</span><span>${esc(page.locale)}</span><span>${total} か所の変更</span>
-<span><span class="plus">+${plus}</span> <span class="minus">−${minus}</span>${total ? `<span class="squares" aria-hidden="true">${squares}</span>` : ''}</span>
-<button class="chip" id="change-id" title="変更 ID をコピー">${esc(page.changeId)}</button></div></header>
-${warnings ? `<div class="warns" role="note"><b>反映する前に確認</b><ul>${warnings}</ul></div>` : ''}
+<span>追加 ${plus} ・ 削除 ${minus}</span>
+<button class="chip" id="change-id" title="変更 ID をコピー">${esc(page.changeId)}</button><button class="chip" id="theme"></button></div>
+${warnings ? `<div class="warns" role="note"><b>反映する前に確認</b><ul>${warnings}</ul></div>` : ''}</header>
 <div class="wrap"><nav class="side" aria-label="目次と変更">
 <div class="nav"><b>目次と変更</b><span id="position">${total} か所</span><button id="previous" aria-label="前の変更" title="前の変更（p）">↑</button><button id="next" aria-label="次の変更" title="次の変更（n）">↓</button></div>
 <ol>${renderOutline(page.rows)}</ol></nav>

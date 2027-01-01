@@ -39,6 +39,7 @@ claude mcp add zendesk-help-center \
 3. `preview_change` を実行し、`preview.html` をブラウザで開いて確かめる
    - 変更前と変更後の段落が横に並ぶ。変わった言葉に色が付き、リンク先・画像・HTML の書式の変更も出る
    - 左の目次から、変更や見出しに移る。`n` / `p` キーでも次・前の変更に移れる
+   - 明るい表示と暗い表示は、最初は OS の設定に合わせる。右上のボタンで切り替えると、次のプレビューでもその表示になる
 
 ```text
 .zendesk-help-center/
@@ -64,7 +65,7 @@ claude mcp add zendesk-help-center \
 ## 制限
 
 - 下書きと公開範囲が限られた記事は読めない。`check_locales` では「翻訳なし」と表示される
-- プレビューに Help Center のテーマは反映されない
+- プレビューに Help Center のテーマは反映されない。暗い表示のときは、記事の中で指定した文字色と背景色も表示しない
 
 ## 開発
 
