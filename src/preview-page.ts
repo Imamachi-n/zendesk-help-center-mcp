@@ -35,7 +35,6 @@ export interface PreviewView {
 }
 
 export interface PreviewPage {
-  changeId: string;
   articleId: number | null;
   baseUrl: string;
   views: PreviewView[];
@@ -64,7 +63,9 @@ const isNew = (view: PreviewView) =>
  */
 export function renderPreviewPage(page: PreviewPage): string {
   const several = page.views.length > 1;
-  const controls = `<button class="chip" id="comment-list">コメント一覧</button><button class="chip" id="change-id" title="変更 ID をコピー">${esc(page.changeId)}</button><button class="chip" id="theme"></button>`;
+  const title = esc(page.views[0]?.title ?? '');
+  // Pasting needs an article to paste into.
+  const pasteable = page.articleId !== null;
   const tabs = page.views.map((view, i) => {
     const alert = view.warnings.length
       ? `<em title="警告 ${view.warnings.length} 件">${view.warnings.length}</em>`
@@ -73,26 +74,43 @@ export function renderPreviewPage(page: PreviewPage): string {
   });
   return `<!doctype html>
 <html lang="ja"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${CSP}">
-<meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,"><title>${esc(page.views[0]?.title ?? '')} の変更</title><style>${PAGE_CSS}</style></head>
+<meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,"><title>${title} の変更</title><style>${PAGE_CSS}</style></head>
 <body>
-${several ? `<div class="langs"><div role="tablist" aria-label="言語">${tabs.join('')}</div>${controls}</div>` : ''}
-${page.views.map((view) => renderView(page, view, several ? '' : controls)).join('\n')}
+<header class="bar">${several ? `<div class="tabs" role="tablist" aria-label="言語">${tabs.join('')}</div>` : `<h1 title="${title}">${title}</h1>`}
+<div class="actions">${pasteable ? `<button class="chip main copy">${ICONS.copy}<span>Zendesk 用にコピー</span></button>` : ''}<button class="chip" id="comment-list" aria-label="コメント一覧">${ICONS.comment}<span>コメント一覧</span><em></em></button><button id="theme">${ICONS.moon}${ICONS.sun}</button></div>
+${pasteable ? page.views.map((view) => renderPasteSteps(page, view)).join('\n') : ''}</header>
+${page.views.map((view) => renderView(page, view, several)).join('\n')}
 ${COMMENTS}
 <script>${PAGE_SCRIPT}</script></body></html>
 `;
 }
 
+const icon = (paths: string, name = '') =>
+  `<svg class="${name}" viewBox="0 0 24 24" aria-hidden="true">${paths}</svg>`;
+const ICONS = {
+  copy: icon(
+    '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/>',
+  ),
+  comment: icon(
+    '<path d="M4 4h16a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1h-8l-5 4v-4H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z"/>',
+  ),
+  moon: icon('<path d="M20.5 14.5A8.5 8.5 0 1 1 9.5 3.5a7 7 0 0 0 11 11z"/>', 'moon'),
+  sun: icon(
+    '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+    'sun',
+  ),
+};
+
 const COMMENTS = `<aside id="comments" aria-label="コメント一覧" hidden>
 <div class="heading"><b>コメント一覧</b><button class="close" aria-label="閉じる">×</button></div>
-<div class="body"><p class="empty">まだコメントはありません。記事の文を選ぶか、段落の横の 💬 を押すと書けます。</p><ol class="sent"></ol><ol class="list"></ol><button class="chip whole">記事全体にコメントする</button></div></aside>
+<div class="body"><p class="empty">まだコメントはありません。記事の文を選ぶか、画像を押すと書けます。</p><ol class="sent"></ol><ol class="list"></ol><button class="chip whole">記事全体にコメントする</button></div></aside>
 <div id="write" role="dialog" aria-label="コメントを書く" hidden><div class="target"></div>
 <textarea rows="3" aria-label="コメント" placeholder="直してほしいことを書く（画像も貼れる）"></textarea><div class="shots"></div>
 <div class="tools"><label class="chip">画像<input type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple></label><button class="chip cancel">やめる</button><button class="chip main add" title="⌘ / Ctrl + Enter">追加</button></div></div>
 <div id="send" hidden><p role="status"></p><a class="newer" hidden>直したプレビューを開く</a><button class="send"></button></div>`;
 
-/** For text that is already in Zendesk, because pasting needs an article to paste into. */
-function renderCopy(page: PreviewPage, view: PreviewView): { button: string; steps: string } {
-  if (page.articleId === null) return { button: '', steps: '' };
+/** What to do in the Zendesk editor after copying. */
+function renderPasteSteps(page: PreviewPage, view: PreviewView): string {
   const editor = `${page.baseUrl}knowledge/articles/${page.articleId}/${view.locale}`;
   const retitled = view.rows[0]?.type !== 'same';
   const steps = [
@@ -101,21 +119,13 @@ function renderCopy(page: PreviewPage, view: PreviewView): { button: string; ste
     retitled ? `タイトルも変える <button class="chip title-copy">タイトルをコピー</button>` : '',
     '「保存」を押す。「公開」は押さない',
   ];
-  return {
-    button: `<button class="chip main copy" data-html="${esc(view.body)}" data-base="${esc(page.baseUrl)}">Zendesk 用にコピー</button>`,
-    steps: `<div class="paste" role="status" hidden><b>コピーしました。次は Zendesk で</b><ol>${steps
-      .filter(Boolean)
-      .map((step) => `<li>${step}</li>`)
-      .join(
-        '',
-      )}</ol><p>見出しや画像が入らないとき、崩れるとき: <button class="chip html-copy">HTML をコピー</button> を押し、編集画面の「HTML」を開いて、中身をすべて置き換える</p></div>`,
-  };
+  const items = steps.filter(Boolean).map((step) => `<li>${step}</li>`);
+  return `<div class="paste" role="status" data-html="${esc(view.body)}" data-base="${esc(page.baseUrl)}" data-title="${esc(view.title)}" hidden><button class="close" aria-label="閉じる">×</button><b>コピーしました。次は Zendesk で</b><ol>${items.join('')}</ol><p>見出しや画像が入らないとき、崩れるとき: <button class="chip html-copy">HTML をコピー</button> を押し、編集画面の「HTML」を開いて、中身をすべて置き換える</p></div>`;
 }
 
-function renderView(page: PreviewPage, view: PreviewView, controls: string): string {
+function renderView(page: PreviewPage, view: PreviewView, several: boolean): string {
   const count = (...types: Row['type'][]) => view.rows.filter((r) => types.includes(r.type)).length;
   const problems = view.source?.pairs.filter((p) => p.problem).length ?? 0;
-  const copy = renderCopy(page, view);
   const facts = [
     `<span class="tag">${KIND_LABELS[view.kind]}</span>`,
     page.articleId === null ? '' : `<span>記事 ${page.articleId}</span>`,
@@ -124,7 +134,6 @@ function renderView(page: PreviewPage, view: PreviewView, controls: string): str
       ? `<span>${view.rows.length} 段落</span>`
       : `<span>${count('add', 'del', 'mod')} か所の変更</span><span>追加 ${count('add', 'mod')} ・ 削除 ${count('del', 'mod')}</span>`,
     view.source ? `<span>原文との違い ${problems} か所</span>` : '',
-    `<span class="actions">${copy.button}${controls}</span>`,
   ];
   const warnings = view.warnings.map((w) => `<li>${esc(w)}</li>`).join('');
   // Every paragraph of a new translation is new, so comparing it with nothing would only be noise.
@@ -132,8 +141,8 @@ function renderView(page: PreviewPage, view: PreviewView, controls: string): str
     ...(view.source && isNew(view) ? [] : [renderChanges(page, view)]),
     ...(view.source ? [renderTranslation(page, view.source, view.locale)] : []),
   ];
-  return `<section class="view" data-locale="${esc(view.locale)}"><header class="top"><h1>${esc(view.title)}</h1><div class="facts">${facts.join('')}</div>${copy.steps}
-${warnings ? `<div class="warns" role="note"><b>反映する前に確認</b><ul>${warnings}</ul></div>` : ''}</header>
+  return `<section class="view" data-locale="${esc(view.locale)}"><div class="top">${several ? `<h1>${esc(view.title)}</h1>` : ''}<div class="facts">${facts.join('')}</div>
+${warnings ? `<div class="warns" role="note"><b>反映する前に確認</b><ul>${warnings}</ul></div>` : ''}</div>
 ${panes.map((pane) => renderPane(pane, panes.length > 1)).join('\n')}</section>`;
 }
 
@@ -311,7 +320,7 @@ function renderFrame(
 ): string {
   const doc = `<!doctype html><html lang="${esc(locale)}"><meta charset="utf-8"><base href="${esc(page.baseUrl)}" target="_blank"><style>${ARTICLE_CSS}</style><body${alone ? ' class="new"' : ''}>${body}</body></html>`;
   // allow-same-origin lets the page measure and scroll the frame. Scripts stay blocked without allow-scripts.
-  return `<div class="sheet"><iframe title="${title}" sandbox="allow-same-origin" srcdoc="${esc(doc)}"></iframe><div class="marks"></div></div>`;
+  return `<iframe title="${title}" sandbox="allow-same-origin" srcdoc="${esc(doc)}"></iframe>`;
 }
 
 function renderBlock(b: Block, html: string, pictures: Map<string, string>): string {

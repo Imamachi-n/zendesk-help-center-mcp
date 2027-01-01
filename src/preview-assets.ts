@@ -7,25 +7,31 @@ const ARTICLE_COLORS = `
 --before:#33251f;--before-mark:#86452f;--before-ink:#ffb89b;--after:#0f3438;--after-mark:#156a68;--after-ink:#84e6d8}`;
 
 export const PAGE_CSS = `${ARTICLE_COLORS}
-:root{--head:#15171e;--head-dim:#a4aabc;--tag:#7cd3ea;--tag-ink:#0d2a33;--chip:#282c38;--chip-on:#363b4a;--chip-ink:#dde1ec;--warn-ink:#f3cd8e;
+:root{--bar:52px;--head:#15171e;--head-dim:#a4aabc;--tag:#7cd3ea;--tag-ink:#0d2a33;--chip:#282c38;--chip-on:#363b4a;--chip-ink:#dde1ec;--warn-ink:#f3cd8e;
 --side:#1c1f28;--side-ink:#eceef4;--side-dim:#a4aabc;--side-line:#343947;--badge:#2a2f3c;--badge-ink:#c5cbda;--on:#203844;--side-before:#f3bd6a;--side-after:#8cddf2}
 :root[data-theme=dark]{--head:#08131b;--head-dim:#9cb4c0;--tag:#76e0d0;--tag-ink:#06312b;--chip:#1a3240;--chip-on:#254656;--chip-ink:#d5e6ed;--warn-ink:#ffc2a6;
 --side:#11232f;--side-ink:#e6f1f5;--side-dim:#9cb4c0;--side-line:#25404f;--badge:#172c39;--badge-ink:#a9c1cc;--on:#124550;--side-before:#ffb89b;--side-after:#84e6d8}
 *{box-sizing:border-box}[hidden]{display:none!important}
 body{margin:0;font:14px/1.6 system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;color:var(--ink);background:var(--paper)}
 button{font:inherit;color:inherit;cursor:pointer}:focus-visible{outline:2px solid var(--tag);outline-offset:-2px}
-.langs{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:8px 28px 0;background:var(--head);color:#fff}.langs>div{display:flex;flex-wrap:wrap;gap:2px;margin-right:auto}
-.langs [role=tab]{border:0;border-bottom:3px solid transparent;background:none;padding:8px 14px;color:var(--head-dim)}.langs [role=tab]:hover{color:#fff}.langs [aria-selected=true]{border-color:var(--tag);color:#fff;font-weight:700}
-.langs em{margin-left:8px;padding:0 7px;border-radius:99px;background:var(--warn-ink);color:var(--head);font-style:normal;font-size:12px;font-weight:700}
-.top{display:grid;gap:12px;padding:20px 28px;background:var(--head);color:#fff}.top h1{font-size:21px;line-height:1.4;margin:0;text-wrap:balance}
+/* Stays while the page scrolls. What is below it scrolls away, so nothing has to change size. */
+.bar{position:sticky;top:0;z-index:10;display:flex;gap:20px;align-items:center;height:var(--bar);padding:0 28px;background:var(--head);color:#fff}
+h1{margin:0;font-size:18px;line-height:1.4}.bar h1{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tabs{display:flex;flex:1;min-width:0;align-self:stretch;overflow-x:auto}.tabs button{flex-shrink:0;border:0;border-bottom:3px solid transparent;background:none;padding:3px 14px 0;color:var(--head-dim)}.tabs button:hover{color:#fff}.tabs [aria-selected=true]{border-color:var(--tag);color:#fff;font-weight:700}
+.tabs em{margin-left:8px;padding:0 7px;border-radius:99px;background:var(--warn-ink);color:var(--head);font-style:normal;font-size:12px;font-weight:700}
+.actions{display:flex;gap:8px;align-items:center}.actions button{display:inline-flex;gap:7px;align-items:center;min-height:34px;white-space:nowrap;font-size:13px}
+.actions svg{flex-shrink:0;width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.actions em{min-width:20px;padding:0 6px;border-radius:99px;background:var(--tag);color:var(--tag-ink);font-style:normal;font-size:12px;font-weight:700;line-height:20px;text-align:center}.actions em:empty{display:none}
+#theme{justify-content:center;width:34px;padding:0;margin-left:6px;border:0;border-radius:50%;background:none;color:var(--head-dim)}#theme:hover{background:var(--chip);color:#fff}
+:root[data-theme=dark] .moon,:root:not([data-theme=dark]) .sun{display:none}
+.top{display:grid;gap:10px;padding:2px 28px 14px;background:var(--head);color:#fff}.top:has(h1){padding-top:10px}
 .facts{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;color:var(--head-dim);font-size:13px}
 .tag{background:var(--tag);color:var(--tag-ink);border-radius:6px;padding:2px 10px;font-weight:700}
 .chip{font-size:12px;min-height:30px;background:var(--chip);color:var(--chip-ink);border:0;border-radius:6px;padding:0 12px}.chip:hover{background:var(--chip-on)}
-#change-id{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
 .warns{display:flex;flex-wrap:wrap;gap:2px 16px;padding:10px 14px;background:var(--chip);border-radius:8px;color:var(--warn-ink);font-size:13px}
 .warns ul{flex:1 1 320px;margin:0;padding-left:18px;overflow-wrap:anywhere}
 .wrap{display:grid;grid-template-columns:290px minmax(0,1fr);border-top:1px solid var(--side-line)}
-.side{position:sticky;top:0;align-self:start;height:100vh;overflow:auto;padding:0 12px 20px;color-scheme:dark;background:var(--side);color:var(--side-ink)}
+.side{position:sticky;top:var(--bar);align-self:start;height:calc(100vh - var(--bar));overflow:auto;overscroll-behavior:contain;padding:0 12px 20px;color-scheme:dark;background:var(--side);color:var(--side-ink)}
 .nav{position:sticky;top:0;z-index:1;display:flex;gap:6px;align-items:center;margin:0 -12px 6px;padding:8px 12px 8px 22px;background:var(--side);font-variant-numeric:tabular-nums}
 .nav b{margin-right:auto;font-size:13px}.nav span{color:var(--side-dim);font-size:13px}.nav button{width:36px;height:34px;border:1px solid var(--side-line);background:none;border-radius:8px}.nav button:hover{background:var(--badge)}
 .side ol{list-style:none;margin:0;padding:0}.side ol ol{margin-bottom:6px}
@@ -35,37 +41,32 @@ button{font:inherit;color:inherit;cursor:pointer}:focus-visible{outline:2px soli
 .sec em{flex-shrink:0;min-width:22px;text-align:center;font-style:normal;font-size:12px;background:var(--badge);color:var(--badge-ink);border-radius:99px}
 .change b{flex-shrink:0;width:52px;font-size:12px}.change.add b{color:var(--side-after)}.change.del b{color:var(--side-before)}
 .change span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.side .change[aria-current=true]{background:var(--on)}
-.cols{position:sticky;top:0;z-index:4;display:flex;padding-right:44px;background:var(--paper);border-bottom:1px solid var(--line);font-size:13px;font-weight:700}
+.cols{position:sticky;top:var(--bar);z-index:4;display:flex;background:var(--paper);border-bottom:1px solid var(--line);font-size:13px;font-weight:700}
 .cols>span{flex:1;padding:10px 24px 10px 38px}.cols>span+span{border-left:1px solid var(--line)}.cols .from{color:var(--before-ink)}.cols .to{color:var(--after-ink)}.cols .buttons{position:absolute;right:12px;top:6px;display:flex;gap:6px;font-weight:400}
 iframe{display:block;width:100%;border:0;height:80vh;background:var(--paper)}
 .main{background:var(--tag);color:var(--tag-ink);font-weight:700}.main:hover{background:var(--tag);filter:brightness(1.1)}
-.actions{display:flex;flex-wrap:wrap;gap:6px;margin-left:auto}
-.paste{padding:10px 14px;background:var(--chip);border-radius:8px;font-size:13px}.paste ol{margin:4px 0 0;padding-left:20px}.paste p{margin:8px 0 0}.paste a{color:var(--tag)}.paste .chip{min-height:24px;background:var(--chip-on)}
-.sheet{position:relative;padding-right:44px}.marks{position:absolute;top:0;right:0;width:44px;height:100%;border-left:1px solid var(--line);background:var(--paper)}
-.marks button{position:absolute;left:7px;width:30px;height:28px;padding:0;border:1px solid transparent;border-radius:8px;background:none;color:var(--dim);font-size:13px;line-height:1}
-.marks button:hover,.marks button:focus-visible{border-color:var(--focus);color:var(--focus)}.marks .some{background:var(--focus);color:var(--paper);font-weight:700}.marks .some:hover{color:var(--paper)}
-#comments{position:fixed;z-index:10;inset:0 0 0 auto;width:min(360px,100vw);display:flex;flex-direction:column;background:var(--side);color:var(--side-ink);border-left:1px solid var(--side-line);color-scheme:dark;font-size:13px}
+.paste{position:absolute;right:12px;top:calc(100% + 8px);width:min(440px,calc(100vw - 24px));padding:12px 44px 14px 16px}.paste .close{position:absolute;right:6px;top:6px}.paste ol{margin:4px 0 0;padding-left:20px}.paste p{margin:8px 0 0}.paste a{color:var(--tag)}.paste .chip{min-height:24px;background:var(--chip-on)}
+#comments{position:fixed;z-index:10;inset:var(--bar) 0 0 auto;width:min(360px,100vw);display:flex;flex-direction:column;background:var(--side);color:var(--side-ink);border-left:1px solid var(--side-line);color-scheme:dark;font-size:13px}
 #comments .heading{display:flex;align-items:center;justify-content:space-between;padding:10px 10px 10px 18px;border-bottom:1px solid var(--side-line);font-size:14px}.close{width:34px;height:34px;border:0;border-radius:8px;background:none;font-size:18px}.close:hover{background:var(--badge)}
 #comments .body{flex:1;overflow:auto;padding:4px 18px 170px}#comments ol{list-style:none;margin:0;padding:0}#comments li{padding:12px 0;border-bottom:1px solid var(--side-line);overflow-wrap:anywhere}#comments li p{margin:4px 0 6px;white-space:pre-wrap}.sent,.empty{color:var(--side-dim)}.whole{margin-top:12px}
 .place{display:block;width:100%;padding:0;border:0;background:none;text-align:left;color:var(--side-dim);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}button.place:hover{text-decoration:underline}
 #comments li .chip{min-height:26px;margin-right:6px}
-#write,#send{background:var(--side);color:var(--side-ink);border:1px solid var(--side-line);border-radius:12px;box-shadow:0 10px 32px #0006;color-scheme:dark;font-size:13px}
+#write,#send,.paste{background:var(--side);color:var(--side-ink);border:1px solid var(--side-line);border-radius:12px;box-shadow:0 10px 32px #0006;color-scheme:dark;font-size:13px}
 #write{position:absolute;z-index:9;width:min(340px,calc(100vw - 16px));padding:12px}#write.drop{outline:2px dashed var(--tag)}.target{margin-bottom:6px;color:var(--side-dim);font-size:12px}
 textarea{display:block;width:100%;resize:vertical;padding:10px;border:1px solid var(--side-line);border-radius:8px;background:var(--head);color:var(--side-ink);font:inherit}
 .shots{display:flex;flex-wrap:wrap;gap:6px}.shots:not(:empty){margin:8px 0}.shots button{padding:0;border:1px solid var(--side-line);border-radius:6px;background:none;position:relative}.shots button::after{content:"×";position:absolute;right:2px;top:2px;width:18px;line-height:18px;border-radius:9px;background:var(--head);color:#fff;font-size:12px}
 .shots img{display:block;height:56px;max-width:110px;object-fit:cover;border-radius:5px}li .shots img{border:1px solid var(--side-line)}
 .tools{display:flex;gap:6px;margin-top:8px}.tools label{display:inline-flex;align-items:center;margin-right:auto;cursor:pointer}.tools label:focus-within{outline:2px solid var(--tag)}.tools input{position:absolute;width:1px;height:1px;opacity:0}.tools .main:disabled{background:var(--badge);color:var(--side-dim);cursor:default;filter:none}
 #send{position:fixed;z-index:11;right:16px;bottom:16px;width:min(328px,calc(100vw - 32px));padding:12px;display:grid;gap:8px}#send p{margin:0}#send p:empty{display:none}#send .send,.newer{display:block;width:100%;padding:9px;border:0;border-radius:8px;background:var(--tag);color:var(--tag-ink);font-weight:700;text-align:center;text-decoration:none}#send .send:disabled{background:var(--badge);color:var(--side-dim);cursor:default}
-.offline .marks{display:none}.offline .sheet,.offline .cols{padding-right:0}
-@media(min-width:1100px){.commenting .view,.commenting .langs{margin-right:360px}}
-@media(max-width:900px){.wrap{grid-template-columns:1fr}.side{position:static;height:auto;max-height:240px}.top{padding:16px 14px}}
-@media(max-width:700px){.cols>span{padding-left:14px}.cols>span+span{display:none}.cols .from{font-size:0}.cols .from::after{content:"− 変更前　+ 変更後";font-size:13px;color:var(--ink)}}
+@media(min-width:1100px){.commenting .view{margin-right:360px}}
+@media(max-width:900px){.wrap{grid-template-columns:1fr}.side{position:static;height:auto;max-height:240px}.bar{gap:12px;padding:0 14px}.top{padding-inline:14px}}
+@media(max-width:700px){.actions>button:not(.said)>span{display:none}#theme{margin:0}.cols>span{padding-left:14px}.cols>span+span{display:none}.cols .from{font-size:0}.cols .from::after{content:"− 変更前　+ 変更後";font-size:13px;color:var(--ink)}}
 `;
 
 export const ARTICLE_CSS = `${ARTICLE_COLORS}
 *{box-sizing:border-box}html{overflow:hidden}
 body{display:flow-root;margin:0;background:var(--paper);color:var(--ink);font:15px/1.85 system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;overflow-wrap:anywhere}
-.row{display:grid;grid-template-columns:1fr 1fr;border-bottom:1px solid var(--line)}.new .row{grid-template-columns:1fr}
+.row{display:grid;grid-template-columns:1fr 1fr}.new .row{grid-template-columns:1fr}
 .half{position:relative;min-width:0;padding:9px 24px 9px 38px}.half+.half{border-left:1px solid var(--line)}
 .old{background:var(--before)}.now{background:var(--after)}.void{background:var(--void)}
 .old::before,.now::before{position:absolute;left:12px;width:16px;text-align:center;font-weight:700}.old::before{content:"−";color:var(--before-ink)}.now::before{content:"+";color:var(--after-ink)}
@@ -79,13 +80,13 @@ img{max-width:100%;height:auto;display:block;border:1px solid var(--line);border
 .media{padding:12px 14px;background:var(--fold);border:1px dashed var(--dim);border-radius:4px;font-size:13px}
 ins,del{color:var(--ink);text-decoration:none;border-radius:3px;padding:1px 2px}ins{background:var(--after-mark)}del{background:var(--before-mark)}
 .note{font-size:13px;line-height:1.6;margin-top:4px;color:var(--dim)}code{font:12px ui-monospace,Menlo,monospace}
-summary{list-style:none;cursor:pointer;-webkit-user-select:none;user-select:none;background:var(--fold);color:var(--fold-ink);font-size:13px;padding:8px 24px 8px 38px;border-bottom:1px solid var(--line)}summary::-webkit-details-marker{display:none}summary:hover{text-decoration:underline}
+summary{list-style:none;cursor:pointer;-webkit-user-select:none;user-select:none;background:var(--fold);color:var(--fold-ink);font-size:13px;padding:8px 24px 8px 38px}summary::-webkit-details-marker{display:none}summary:hover{text-decoration:underline}
 /* Only the column where the mouse last went down can be selected. data-column keeps it so after the release,
    or the other column would be colored too until the script has read the selection. */
 :root:has(.half:first-child:active) .half+.half,:root:has(.half+.half:active) .half:first-child:not(:last-child),
 :root[data-column=left]:not(:has(.half:active)) .half+.half,:root[data-column=right]:not(:has(.half:active)) .half:first-child:not(:last-child){-webkit-user-select:none;user-select:none}
 details[open] .closed,details:not([open]) .opened{display:none}
-::highlight(comment){background-color:var(--comment)}
+::highlight(comment){background-color:var(--comment)}.noted{outline:4px solid var(--comment)}
 .hit{position:relative}.hit::after{content:"";position:absolute;inset:0;border:2px solid var(--focus);pointer-events:none}
 @media(max-width:640px){.row{grid-template-columns:1fr}.half{padding-right:14px}.half+.half{border-left:0}.void,.same .half:first-child:not(:last-child){display:none}}
 /* Articles set text colors for a white page, which would vanish on a dark one. */
@@ -99,7 +100,7 @@ const saved=()=>{try{return localStorage.getItem(KEY)}catch{return null}};
 const theme=()=>document.documentElement.dataset.theme;
 const setTheme=value=>{
   [document,...$('iframe').map(f=>f.contentDocument)].forEach(d=>{if(d&&d.documentElement)d.documentElement.dataset.theme=value});
-  themeButton.textContent=value==='dark'?'明るい表示にする':'暗い表示にする';
+  themeButton.title=themeButton.ariaLabel=value==='dark'?'明るい表示にする':'暗い表示にする';
 };
 setTheme(saved()||(system.matches?'dark':'light'));
 themeButton.onclick=()=>{
@@ -112,7 +113,7 @@ const make=(tag,className,text)=>{const e=document.createElement(tag);e.classNam
 const panes=[];
 const comments=(()=>{
   const byId=id=>document.getElementById(id),one=(s,r)=>$(s,r)[0];
-  const panel=byId('comments'),box=byId('write'),bar=byId('send'),toggle=byId('comment-list');
+  const panel=byId('comments'),box=byId('write'),bar=byId('send'),toggle=byId('comment-list'),header=one('.bar');
   const text=one('textarea',box),shots=one('.shots',box),picker=one('input',box);
   const send=one('.send',bar),status=one('[role=status]',bar),newer=one('.newer',bar);
   // Without the server there is nobody to send to.
@@ -123,9 +124,11 @@ const comments=(()=>{
   const written=()=>!!(text.value.trim()||images.length);
   const changed=()=>opened?!sent.includes(opened)&&(text.value.trim()!==opened.text||images.join()!==opened.images.join()):written();
   const highlight=()=>panes.forEach(pane=>{
-    const w=pane.frame.contentWindow;
-    if(!w||!w.Highlight)return;
-    const ranges=[...list,...sent,{target:box.hidden?null:target}].flatMap(c=>c.target&&c.target.pane===pane?c.target.ranges:[]);
+    const w=pane.frame.contentWindow,targets=[...list,...sent,{target:box.hidden?null:target}].flatMap(c=>c.target&&c.target.pane===pane?[c.target]:[]);
+    if(!w)return;
+    $('img',w.document).forEach(i=>i.classList.toggle('noted',targets.some(t=>t.image===i)));
+    if(!w.Highlight)return;
+    const ranges=targets.flatMap(t=>t.ranges);
     w.CSS.highlights.set('comment',new w.Highlight(...ranges));
   });
   const refresh=()=>{
@@ -136,7 +139,7 @@ const comments=(()=>{
     send.textContent=busy?'送っています…':'Claude に送る（'+waiting+' 件）';
     // Not while writing: it would cover the box.
     bar.hidden=!box.hidden||send.hidden&&!status.textContent;
-    toggle.textContent='コメント一覧'+(all?'（'+all+'）':'');
+    one('em',toggle).textContent=all||'';
     highlight();
     panes.forEach(p=>p.fit());
   };
@@ -159,7 +162,7 @@ const comments=(()=>{
         const from=edit.getBoundingClientRect();
         keep();
         if(t){reveal(t.pane);t.pane.jump(t.row)}
-        open(t,!t?from:t.ranges.length?near(t.pane,t.ranges):rowBox(t.pane,t.pane.frame.contentDocument.getElementById(t.row)),c);
+        open(t,t?near(t):from,c);
       };
       drop.onclick=()=>{if(opened===c)close();list.splice(list.indexOf(c),1);draw()};
       li.append(edit,drop);
@@ -193,31 +196,27 @@ const comments=(()=>{
     one('.add',box).hidden=one('.tools label',box).hidden=done;
     one('.add',box).textContent=draft?'更新':'追加';
     one('.cancel',box).textContent=draft?'閉じる':'やめる';
-    one('.target',box).textContent=done?'送ったコメント':draft?'書いたコメント':!place?'記事全体へのコメント':place.selected?'選んだ文へのコメント':'この段落へのコメント';
+    one('.target',box).textContent=done?'送ったコメント':draft?'書いたコメント':!place?'記事全体へのコメント':place.selected?'選んだ文へのコメント':'画像へのコメント';
     box.hidden=false;
     drawImages();
     const right=document.documentElement.clientWidth-(panel.hidden?0:panel.offsetWidth),{offsetWidth:w,offsetHeight:h}=box;
-    const below=at.bottom+10,above=at.top-h-10;
-    const y=below+h<=innerHeight-8?below:above>=8?above:Math.max(8,innerHeight-h-8);
+    const below=at.bottom+10,above=at.top-h-10,top=header.offsetHeight+8;
+    const y=below+h<=innerHeight-8?below:above>=top?above:Math.max(top,innerHeight-h-8);
     box.style.left=scrollX+Math.max(8,Math.min(at.left,right-w-8))+'px';
     box.style.top=scrollY+y+'px';
     text.focus({preventScroll:true});
   };
-  const near=(pane,ranges,x)=>{
-    const f=pane.frame.getBoundingClientRect(),rects=ranges.flatMap(r=>[...r.getClientRects()]),last=rects[rects.length-1];
+  const near=({pane,ranges,image},x)=>{
+    const f=pane.frame.getBoundingClientRect(),rects=(image?[image]:ranges).flatMap(r=>[...r.getClientRects()]),last=rects[rects.length-1];
     return {left:f.left+(x===undefined?last.right:x)-24,top:f.top+Math.min(...rects.map(r=>r.top)),bottom:f.top+Math.max(...rects.map(r=>r.bottom))};
   };
-  const rowBox=(pane,row)=>{
-    const f=pane.frame.getBoundingClientRect(),r=row.getBoundingClientRect();
-    return {left:f.right-box.offsetWidth-320,top:f.top+r.top,bottom:f.top+r.bottom};
-  };
-  const describe=(pane,row,half,selected,ranges)=>{
+  const describe=(pane,row,half,selected,ranges,image)=>{
     const number=id=>Number(id.slice(4)),copy=half.cloneNode(true),picture=$('img',copy)[0];
     $('.note',copy).forEach(n=>n.remove());
     const section=$('.sec',pane.el).filter(b=>number(b.dataset.row)<=number(row.id)).pop();
     const old=row.classList.contains('del')?'［削除する段落］':half.nextElementSibling?'［左の列：'+$('.cols>span',pane.el)[0].textContent+'］':'';
     const paragraph=old+[copy.textContent.trim(),picture?'［画像 '+picture.dataset.src+' '+picture.alt+'］':''].filter(Boolean).join(' ');
-    return {pane,row:row.id,section:$('span',section)[0].textContent,paragraph,selected,ranges};
+    return {pane,row:row.id,section:$('span',section)[0].textContent,paragraph,selected,ranges,image};
   };
   const addFiles=files=>text.readOnly||[...files].filter(f=>f.type.startsWith('image/')).forEach(f=>{
     if(!picker.accept.split(',').includes(f.type)){status.textContent='使える画像は PNG・JPEG・GIF・WebP です。';refresh();return}
@@ -280,32 +279,28 @@ const comments=(()=>{
   addEventListener('mousedown',e=>{if(!box.contains(e.target))idle()});
   addEventListener('beforeunload',e=>{if(list.length||written())e.preventDefault()});
   return {
-    keep,
-    count:(pane,row)=>[...list,...sent].filter(c=>c.target&&c.target.pane===pane&&c.target.row===row).length,
-    paragraph(pane,row){
-      keep();
-      const halves=$('.half:not(.void)',row);
-      pane.mark(row);
-      open(describe(pane,row,halves[halves.length-1],'',[]),rowBox(pane,row));
-    },
-    /** Opens the box next to the selection, at the mouse if it was made with one. A click on a marked text opens its comment. */
-    selection(pane,x){
+    keep,offline,
+    /** Opens the box next to the selection, at the mouse if it was made with one. A click on a marked text opens its comment, and one on a picture is about the picture. */
+    selection(pane,x,picture){
       const d=pane.frame.contentDocument,s=d.getSelection();
-      if(offline||!s||!s.rangeCount)return idle();
-      if(s.isCollapsed){
-        const c=[...sent,...list].findLast(c=>c.target&&c.target.pane===pane&&c.target.ranges.some(r=>r.isPointInRange(s.anchorNode,s.anchorOffset)));
-        if(!c)return idle();
+      // A click on a picture selects nothing, not even a place.
+      const image=picture&&!String(s).trim()?picture:undefined;
+      if(offline||!image&&!s.rangeCount)return idle();
+      const from=image||s.anchorNode,start=(from.closest?from:from.parentElement).closest('.half');
+      if(!start)return idle();
+      if(s.isCollapsed||image){
+        const c=[...sent,...list].findLast(({target:t})=>t&&t.pane===pane&&(image?t.image===image:t.ranges.some(r=>r.isPointInRange(from,s.anchorOffset))));
+        if(!c&&!image)return idle();
         keep();
         pane.mark(null);
-        open(c.target,near(pane,c.target.ranges,x),c);
+        const place=c?c.target:describe(pane,start.parentNode,start,'',[],image);
+        open(place,near(place,x),c);
         // So that Safari notices the next click on the same place.
         return s.removeAllRanges();
       }
       // Firefox makes one range for each part that can be selected.
       const range=s.getRangeAt(0).cloneRange(),end=s.getRangeAt(s.rangeCount-1);
       range.setEnd(end.endContainer,end.endOffset);
-      const from=s.anchorNode,start=(from.closest?from:from.parentElement).closest('.half');
-      if(!start)return idle();
       // Rows have two columns. Only the one where the selection began is meant.
       const column=[...start.parentNode.children].indexOf(start);
       const parts=$('.row',d).filter(row=>range.intersectsNode(row)&&!row.closest('details:not([open])')).map(row=>{
@@ -316,10 +311,10 @@ const comments=(()=>{
         return {row,half,part,text:part.toString().trim()};
       }).filter(p=>p.text);
       if(!parts.length)return idle();
-      const ranges=parts.map(p=>p.part),at=near(pane,ranges,x);
       keep();
       pane.mark(null);
-      open(describe(pane,parts[0].row,parts[0].half,parts.map(p=>p.text).join('\\n'),ranges),at);
+      const place=describe(pane,parts[0].row,parts[0].half,parts.map(p=>p.text).join('\\n'),parts.map(p=>p.part));
+      open(place,near(place,x));
       // The mark shows what was chosen, and the selection would also cover the other column.
       if(pane.frame.contentWindow.Highlight)s.removeAllRanges();
     },
@@ -327,7 +322,7 @@ const comments=(()=>{
 })();
 
 const setup=el=>{
-  const frame=$('iframe',el)[0],marks=$('.marks',el)[0],changes=$('.change',el),position=$('.position',el)[0];
+  const frame=$('iframe',el)[0],changes=$('.change',el),position=$('.position',el)[0];
   let current=0;
   const fit=()=>{
     const d=frame.contentDocument;
@@ -335,28 +330,17 @@ const setup=el=>{
     frame.style.height=Math.ceil(d.body.getBoundingClientRect().height)+'px';
     const folds=$('details',d);
     $('.unfold',el).forEach(b=>b.textContent=folds.length&&folds.every(f=>f.open)?'変更のない段落をたたむ':'すべての段落を表示');
-    // Not inside the frame: some browsers run no listeners in a frame without scripts.
-    const rows=$('.row',d);
-    if(marks.childElementCount!==rows.length)marks.replaceChildren(...rows.map(row=>{
-      const mark=document.createElement('button');
-      mark.onclick=()=>comments.paragraph(pane,row);
-      return mark;
-    }));
-    rows.forEach((row,i)=>{
-      const mark=marks.children[i],count=comments.count(pane,row.id);
-      mark.hidden=!!row.closest('details:not([open])');
-      mark.style.top=row.getBoundingClientRect().top+6+'px';
-      mark.textContent=count||'💬';
-      mark.className=count?'some':'';
-      mark.title=mark.ariaLabel=count?'コメント '+count+' 件':'この段落にコメント';
-    });
   };
   const watchSelection=d=>{
+    let picture;
     const press=()=>{
       const half=d.querySelector('.half:active');
-      if(half)d.documentElement.dataset.column=half.nextElementSibling?'left':half.previousElementSibling?'right':'';
+      if(!half)return;
+      d.documentElement.dataset.column=half.nextElementSibling?'left':half.previousElementSibling?'right':'';
+      picture=$('img:active',half)[0];
       return half;
     };
+    const react=x=>{comments.selection(pane,x,picture);picture=undefined};
     let heard=false;
     d.addEventListener('probe',()=>heard=true);
     d.dispatchEvent(new Event('probe'));
@@ -364,23 +348,23 @@ const setup=el=>{
       // Later, because a click on selected text only clears the selection after this event.
       let timer=0;
       d.addEventListener('mousedown',()=>{clearTimeout(timer);timer=0;press()});
-      d.addEventListener('mouseup',e=>{timer=setTimeout(()=>{timer=0;comments.selection(pane,e.clientX)})});
+      d.addEventListener('mouseup',e=>{timer=setTimeout(()=>{timer=0;react(e.clientX)})});
       // Shift is also released after a Shift+click, which the mouse event handles.
       d.addEventListener('keyup',e=>{if(e.key==='Shift'&&!timer&&!d.getSelection().isCollapsed)comments.selection(pane)});
       return;
     }
     // Safari runs no listeners in a frame without scripts, so wait until the selection stays the same.
     const state=()=>{const s=d.getSelection();return [s.anchorNode,s.anchorOffset,s.focusNode,s.focusOffset]};
-    let before=state(),calm=3;
+    let before=state(),calm=7;
     setInterval(()=>{
       if(!el.offsetParent)return;
       const now=state(),held=press();
       calm=!held&&now.every((v,i)=>v===before[i])?calm+1:0;
       before=now;
-      if(calm!==2)return;
-      comments.selection(pane);
+      if(calm!==6)return;
+      react();
       before=state();
-    },120);
+    },40);
   };
   let watched=null;
   const watch=()=>{
@@ -389,7 +373,10 @@ const setup=el=>{
     watched=d;
     setTheme(theme());fit();
     watchSelection(d);
-    $('img',d).forEach(i=>i.addEventListener('load',fit));
+    $('img',d).forEach(i=>{
+      i.addEventListener('load',fit);
+      if(!comments.offline)Object.assign(i,{title:'押すとコメントを書けます'}).style.cursor='pointer';
+    });
     new ResizeObserver(fit).observe(d.body);
   };
   // Not on load, which waits for every picture of the article.
@@ -410,8 +397,8 @@ const setup=el=>{
     if(folded)folded.open=true;
     fit();
     mark(row);
-    const r=row.getBoundingClientRect();
-    scrollTo({top:scrollY+frame.getBoundingClientRect().top+r.top-Math.max(60,(innerHeight-r.height)/2)});
+    const r=row.getBoundingClientRect(),hidden=$('.cols',el)[0].getBoundingClientRect().height+$('.bar')[0].offsetHeight;
+    scrollTo({top:scrollY+frame.getBoundingClientRect().top+r.top-hidden-Math.max(16,(innerHeight-hidden-r.height)/2)});
   };
   const go=n=>{
     if(!changes.length)return;
@@ -448,7 +435,8 @@ const reveal=pane=>{
   if(view.hidden)choose(views.indexOf(view));
   if(pane.el.hidden)show($('.pane',view),pane.el);
 };
-const choose=i=>{tabs.forEach((t,k)=>t.setAttribute('aria-selected',k===i));show(views,views[i]);scrollTo({top:0})};
+const cards=$('.paste');
+const choose=i=>{cards.forEach(c=>c.hidden=true);tabs.forEach((t,k)=>t.setAttribute('aria-selected',k===i));show(views,views[i]);scrollTo({top:0})};
 tabs.forEach((t,i)=>t.onclick=()=>choose(i));
 choose(0);
 addEventListener('keydown',e=>{
@@ -458,9 +446,10 @@ addEventListener('keydown',e=>{
   if(e.key==='p')pane.previous();
 });
 const flash=(button,text)=>{
-  const label=button.dataset.label??=button.textContent;
-  button.textContent=text;
-  setTimeout(()=>button.textContent=label,1600);
+  const words=$('span',button)[0]||button,label=button.dataset.label??=words.textContent;
+  words.textContent=text;
+  button.classList.add('said');
+  setTimeout(()=>{words.textContent=label;button.classList.remove('said')},1600);
 };
 const put=(button,formats)=>{
   let copied=false;
@@ -475,9 +464,8 @@ const put=(button,formats)=>{
   flash(button,copied?'コピーしました':'コピーできませんでした');
   return copied;
 };
-const source=view=>$('.copy',view)[0].dataset;
 $('.copy').forEach(button=>button.onclick=()=>{
-  const view=button.closest('.view'),{html,base}=source(view),doc=new DOMParser().parseFromString(html,'text/html');
+  const card=cards[views.findIndex(v=>!v.hidden)],{html,base}=card.dataset,doc=new DOMParser().parseFromString(html,'text/html');
   for(const name of ['src','href'])$('['+name+']',doc).forEach(e=>{
     const url=e.getAttribute(name);
     if(!url.startsWith('#')&&URL.canParse(url,base))e.setAttribute(name,new URL(url,base).href);
@@ -486,16 +474,12 @@ $('.copy').forEach(button=>button.onclick=()=>{
   // Never the source here: an editor that takes the text version would show the tags to readers.
   $('h1,h2,h3,h4,h5,h6,p,li,tr,pre,br',doc).forEach(e=>e.after('\\n'));
   const text=doc.body.textContent.replace(/[\\r\\n]+/g,'\\n').trim();
-  if(put(button,{'text/html':formatted,'text/plain':text}))$('.paste',view)[0].hidden=false;
-  panes.forEach(p=>p.fit());
+  if(put(button,{'text/html':formatted,'text/plain':text}))card.hidden=false;
 });
-$('.html-copy').forEach(button=>button.onclick=()=>put(button,{'text/plain':source(button.closest('.view')).html}));
+$('.html-copy').forEach(button=>button.onclick=()=>put(button,{'text/plain':button.closest('.paste').dataset.html}));
 $('.title-copy').forEach(button=>button.onclick=async()=>{
-  try{await navigator.clipboard.writeText($('h1',button.closest('.view'))[0].textContent);flash(button,'コピーしました')}catch{flash(button,'コピーできませんでした')}
+  try{await navigator.clipboard.writeText(button.closest('.paste').dataset.title);flash(button,'コピーしました')}catch{flash(button,'コピーできませんでした')}
 });
-const copy=document.getElementById('change-id'),id=copy.textContent;
-copy.onclick=async()=>{
-  try{await navigator.clipboard.writeText(id);copy.textContent='コピーしました'}catch{copy.textContent='コピーできませんでした'}
-  setTimeout(()=>copy.textContent=id,1200);
-};
+$('.paste .close').forEach(button=>button.onclick=()=>button.closest('.paste').hidden=true);
+addEventListener('keydown',e=>{if(e.key==='Escape')cards.forEach(c=>c.hidden=true)});
 `;

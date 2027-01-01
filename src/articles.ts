@@ -239,7 +239,6 @@ export class Articles {
     await this.#workspace.write(dir, {
       'change.json': `${JSON.stringify(set, null, 2)}\n`,
       'preview.html': renderPreviewPage({
-        changeId,
         articleId,
         baseUrl: this.#baseUrl,
         views: prepared.map((p) => p.view),
@@ -604,7 +603,6 @@ export class Articles {
       'after.html': after.body,
       'diff.txt': `${diff.join('\n')}\n`,
       'preview.html': renderPreviewPage({
-        changeId,
         articleId,
         baseUrl: this.#baseUrl,
         views: [view],

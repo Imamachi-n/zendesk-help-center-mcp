@@ -65,13 +65,27 @@ describe(name, () => {
       () => {},
     );
     await page.goto(preview.previewUrl!, { waitUntil: 'commit' });
-    await page.locator('.marks button').first().waitFor();
+    await ready();
   });
   afterEach(async () => {
     await page.close();
     expect(errors).toEqual([]);
   });
 
+  /** The page sets the theme of the frame as soon as it can use it. */
+  const ready = () => page.frameLocator('iframe').first().locator(':root[data-theme]').waitFor();
+  const withoutListeners = async () => {
+    await page.addInitScript(() => {
+      const Original = Event;
+      window.Event = class extends Original {
+        constructor(type: string, init?: EventInit) {
+          super(type === 'probe' ? 'unheard' : type, init);
+        }
+      };
+    });
+    await page.reload({ waitUntil: 'commit' });
+    await ready();
+  };
   /** Whole pixels: exactly between two lines, Chrome places the caret elsewhere. */
   const at = (text: string, column: number, edge: 'start' | 'end') =>
     page.locator('iframe').evaluate(
@@ -176,7 +190,7 @@ describe(name, () => {
       (route) => route.abort(),
     );
     await page.goto(preview.previewUrl!, { waitUntil: 'commit' });
-    await page.locator('.marks button').first().waitFor();
+    await ready();
     await hold(true);
     const shot = async (column: number) => {
       const from = await at(FIRST, column, 'start');
@@ -246,7 +260,7 @@ describe(name, () => {
   it.runIf(name === 'chromium')('leaves out the fold buttons while dragging', async () => {
     const { previewUrl } = await edit('追加。', '変えた終わり。');
     await page.goto(previewUrl!, { waitUntil: 'commit' });
-    await page.locator('.marks button').first().waitFor();
+    await ready();
     expect(await drag(SECOND, '変えた終わり。')).not.toContain('変更のない');
   });
 
@@ -255,7 +269,7 @@ describe(name, () => {
     await page.locator('#write textarea').fill('書きかけ');
     await select(LEFT);
     await expect.poll(() => page.locator('#write textarea').inputValue()).toBe('');
-    expect(await page.locator('#comment-list').textContent()).toBe('コメント一覧（1）');
+    expect(await page.locator('#comment-list em').textContent()).toBe('1');
     const { x, y } = await at('招待', RIGHT, 'start');
     await page.mouse.click(x, y);
     await page.locator('#write').waitFor({ state: 'hidden' });
@@ -277,7 +291,7 @@ describe(name, () => {
     await click(SECOND, RIGHT);
     await expect.poll(() => box.inputValue()).toBe('はじめ');
     await write('直した');
-    expect(await page.locator('#comment-list').textContent()).toBe('コメント一覧（1）');
+    expect(await page.locator('#comment-list em').textContent()).toBe('1');
 
     // Only looking: a click elsewhere closes it and the comment stays.
     await click(FIRST, RIGHT);
@@ -294,16 +308,7 @@ describe(name, () => {
   });
 
   it('also works where the frame runs no listeners, as in Safari 26', async () => {
-    await page.addInitScript(() => {
-      const Original = Event;
-      window.Event = class extends Original {
-        constructor(type: string, init?: EventInit) {
-          super(type === 'probe' ? 'unheard' : type, init);
-        }
-      };
-    });
-    await page.reload({ waitUntil: 'commit' });
-    await page.locator('.marks button').first().waitFor();
+    await withoutListeners();
     const other = page.frameLocator('iframe').locator('.half:first-child:not(:last-child)').first();
     const selectable = () =>
       other.evaluate((half) => {
@@ -346,7 +351,7 @@ describe(name, () => {
     });
     expect(top).toBe('追加');
     await page.locator('#write .add').click();
-    expect(await page.locator('#comment-list').textContent()).toBe('コメント一覧（2）');
+    expect(await page.locator('#comment-list em').textContent()).toBe('2');
   });
 
   it('copies the article with its format, and never tags as plain text', async () => {
@@ -390,6 +395,72 @@ describe(name, () => {
     await page.goto(`file://${preview.previewFile}`, { waitUntil: 'commit' });
     await page.locator('.copy').waitFor();
     await expect.poll(() => page.locator('#comment-list').isVisible()).toBe(false);
-    expect(await page.locator('.marks').isVisible()).toBe(false);
+    await page.locator('.unfold').click();
+    await page.frameLocator('iframe').locator('img').last().click();
+    expect(await page.locator('#write').isVisible()).toBe(false);
+  });
+
+  it.each([
+    ['', async () => {}],
+    [' in Safari 26', () => withoutListeners()],
+  ])('comments on a picture by clicking it%s', async (_, prepare) => {
+    await prepare();
+    const picture = page.frameLocator('iframe').locator('.half:last-child img');
+    const box = page.locator('#write textarea');
+    await page.locator('.unfold').click();
+    const click = async () => {
+      await picture.scrollIntoViewIfNeeded();
+      const { x, y, width, height } = (await picture.boundingBox())!;
+      await page.mouse.click(Math.round(x + width / 2), Math.round(y + height / 2), {
+        delay: 60,
+      });
+    };
+    await expect
+      .poll(async () => {
+        await click();
+        // Without listeners the page needs a moment, and another click would start it again.
+        return page
+          .locator('#write')
+          .waitFor({ timeout: 600 })
+          .then(
+            () => true,
+            () => false,
+          );
+      })
+      .toBe(true);
+    expect(await page.locator('#write .target').textContent()).toBe('画像へのコメント');
+    await write('大きくして');
+    await expect.poll(() => picture.getAttribute('class')).toBe('noted');
+    await click();
+    await expect.poll(() => box.inputValue()).toBe('大きくして');
+    await page.locator('#write .cancel').click();
+    await page.locator('#send .send').click();
+    expect(await articles.waitForComments()).toMatchObject([
+      { text: '大きくして', selected: '', paragraph: expect.stringContaining('［画像 ') },
+    ]);
+  });
+
+  it('keeps the title and the buttons in place while scrolling', async () => {
+    const box = async (selector: string) => (await page.locator(selector).first().boundingBox())!;
+    const bar = await box('.bar');
+    expect(bar.y).toBe(0);
+    await page.setViewportSize({ width: 1440, height: 400 });
+    await page.evaluate(() => scrollTo(0, 400));
+    expect(await box('.bar')).toEqual(bar);
+    expect((await box('.cols')).y).toBeCloseTo(bar.height, 0);
+    expect((await box('.side')).y).toBeCloseTo(bar.height, 0);
+
+    await page.locator('.copy').click();
+    const steps = await box('.paste');
+    expect(steps.y).toBeGreaterThanOrEqual(bar.height);
+    expect(steps.y + steps.height).toBeLessThanOrEqual(400);
+    await page.locator('.paste .close').click();
+    expect(await page.locator('.paste').isVisible()).toBe(false);
+
+    // A row that is jumped to must not end up below what stays.
+    await page.locator('.change').first().click();
+    const cols = await box('.cols');
+    const row = (await page.frameLocator('iframe').locator('.hit').boundingBox())!;
+    expect(row.y).toBeGreaterThanOrEqual(cols.y + cols.height);
   });
 });
