@@ -32,8 +32,8 @@ it('shows every picture of docs/images in the README or the manual', () => {
   const shown = pages.flatMap((page) =>
     targets(page).map((t) => path.join(path.dirname(page), t).split(path.sep).join('/')),
   );
-  const site = ['theme/index.js', 'config.mjs']
-    .map((f) => readFileSync(path.join(root, 'docs/.vitepress', f), 'utf8'))
+  const site = ['.vitepress/theme/Home.vue', '.vitepress/config.mjs', 'samples.md']
+    .map((f) => readFileSync(path.join(root, 'docs', f), 'utf8'))
     .join('\n');
   const pictures = readdirSync(path.join(root, 'docs/images')).map((f) => `docs/images/${f}`);
   expect(pictures.filter((p) => !shown.includes(p) && !site.includes(p.slice(5)))).toEqual([]);

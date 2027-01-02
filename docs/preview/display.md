@@ -26,7 +26,7 @@
 | `option + →` / `option + ←` | 次・前の言語に移る             |
 | `option + O`                | 元の記事を Zendesk で開く      |
 | `option + C`                | Zendesk 用にコピーする         |
-| `option` と `+` / `-`       | 文字と間隔を大きく・小さくする |
+| `option + +` / `option + -` | 文字と間隔を大きく・小さくする |
 | `option + 0`                | 100% に戻す                    |
 | `option + M`                | コメント一覧を開く・閉じる     |
 | `option + A`                | すべての段落を表示・たたむ     |

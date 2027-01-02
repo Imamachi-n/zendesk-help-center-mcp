@@ -99,10 +99,11 @@ const draw = await browser.newPage({ viewport: { width: 900, height: 300 }, devi
 await draw.setContent(CALENDAR);
 const picture = await draw.screenshot();
 
-async function open(url, { height = 720, colorScheme = 'light' } = {}) {
+/** As narrow as the screen can be with both columns, because the manual shows it in a column of 752 px. */
+async function open(url, { width = 1000, height = 580, colorScheme = 'light' } = {}) {
   const page = await browser.newPage({
-    viewport: { width: 1280, height },
-    deviceScaleFactor: 1.5,
+    viewport: { width, height },
+    deviceScaleFactor: 2,
     colorScheme,
   });
   await page.route('https://example.zendesk.com/**', (route) =>
@@ -112,11 +113,19 @@ async function open(url, { height = 720, colorScheme = 'light' } = {}) {
   await page.frameLocator('iframe').first().locator(':root[data-theme]').waitFor();
   return page;
 }
-const save = (page, name) => page.screenshot({ path: path.join(OUT, `${name}.png`) });
+const save = (page, name, clip) => page.screenshot({ path: path.join(OUT, `${name}.png`), clip });
+/** Only the part around what the manual talks about, in its real size. */
+async function savePart(page, name, locator, { width = 752, height, left = 0.5, top = 24 }) {
+  const box = await locator.boundingBox();
+  const view = page.viewportSize();
+  const x = Math.min(Math.max(box.x + box.width / 2 - width * left, 0), view.width - width);
+  const y = Math.min(Math.max(box.y - top, 0), view.height - height);
+  await save(page, name, { x, y, width, height });
+}
 
 /** Selects a text in the right column like a person would, which opens the box for a comment. */
 async function select(page, text) {
-  const [from, to] = await page.locator('iframe').evaluate((frame, text) => {
+  const [from, to] = await page.locator('iframe:visible').evaluate((frame, text) => {
     const doc = frame.contentDocument;
     const half = [...doc.querySelectorAll('.half:nth-child(2)')].find((h) =>
       h.textContent.includes(text),
@@ -145,22 +154,70 @@ async function select(page, text) {
   await page.locator('#write').waitFor();
 }
 
-/** For the top of the manual: a part without the picture, whose colors are not those of the preview. */
-async function top(name, colorScheme) {
+/** From scripts/samples.mjs. Comments are hidden in a page that is opened as a file. */
+async function openSample(colorScheme, height, { name = 'update', width = 1120 } = {}) {
   const page = await browser.newPage({
-    viewport: { width: 1120, height: 700 },
+    viewport: { width, height },
     deviceScaleFactor: 2,
     colorScheme,
   });
-  // From scripts/samples.mjs. Comments are hidden in a page that is opened as a file.
-  const body = await readFile(path.resolve(OUT, '../../out/samples/update.html'));
+  const body = await readFile(path.resolve(OUT, `../../out/samples/${name}.html`));
   await page.route('https://samples.example/', (route) =>
     route.fulfill({ body, contentType: 'text/html' }),
   );
   await page.goto('https://samples.example/');
   await page.frameLocator('iframe').first().locator(':root[data-theme]').waitFor();
+  return page;
+}
+
+/** For the top of the manual: a part without the picture, whose colors are not those of the preview. */
+async function top(name, colorScheme) {
+  const page = await openSample(colorScheme, 700);
   await page.keyboard.press('Alt+KeyA');
   await save(page, name);
+}
+
+/** What the top of the manual and the page of the samples show of the screen. */
+async function parts(ending, colorScheme) {
+  // As narrow as it can be with both columns, so that the article is as wide as the picture.
+  const narrow = () => openSample(colorScheme, 900, { width: 924 });
+  const saveArticle = async (page, name, top, left) => {
+    await page.mouse.move(0, 0);
+    const columns = page.locator('.pane:visible .cols');
+    await savePart(page, `home-${name}${ending}`, columns, {
+      width: 664,
+      height: 400,
+      left,
+      top,
+    });
+  };
+  const sample = async (name) =>
+    save(await openSample(colorScheme, 440, { name, width: 1000 }), `sample-${name}${ending}`);
+  await Promise.all([
+    sample('update'),
+    sample('new'),
+    (async () => {
+      const page = await narrow();
+      await page.locator('[data-layout=over]:visible').click();
+      await saveArticle(page, 'words', 4);
+    })(),
+    (async () => {
+      const page = await narrow();
+      await select(page, '平日の 7:30 から 21:00 まで');
+      await page.locator('#write textarea').fill('祝日も使えることを書き足して');
+      const columns = await page.locator('.pane:visible .cols').boundingBox();
+      const box = await page.locator('#write').boundingBox();
+      // A little to the right, where the box ends.
+      await saveArticle(page, 'comment', columns.y - box.y + 170, 0.485);
+    })(),
+    (async () => {
+      const page = await narrow();
+      const english = page.locator('.lang').nth(1);
+      await english.locator('[data-view]').click();
+      await english.locator('[data-mode=translation]').click();
+      await saveArticle(page, 'translate', 4);
+    })(),
+  ]);
 }
 
 /** The icon of the manual. A phone rounds the corners itself, so they are filled here. */
@@ -191,6 +248,8 @@ await Promise.all([
   icon(),
   top('top', 'light').then(card),
   top('top-dark', 'dark'),
+  parts('', 'light'),
+  parts('-dark', 'dark'),
   (async () => save(await open(change.previewUrl), 'overview'))(),
   (async () => save(await open(change.previewUrl, { colorScheme: 'dark' }), 'dark'))(),
   (async () => {
@@ -219,28 +278,28 @@ await Promise.all([
     const page = await open(change.previewUrl);
     await page.locator('#show-keys').click();
     await page.mouse.move(0, 0);
-    await save(page, 'keys');
+    await savePart(page, 'keys', page.locator('#keys'), { height: 440 });
   })(),
   (async () => {
-    const page = await open(change.previewUrl, { height: 480 });
+    const page = await open(change.previewUrl);
     await page.locator('.copy').click();
     await page.locator('.paste').waitFor();
-    await save(page, 'copy');
+    await savePart(page, 'copy', page.locator('.copy'), { height: 300 });
   })(),
   (async () => {
     const page = await open(change.previewUrl);
     await select(page, '使いたい時間をドラッグして選びます。');
     await page.locator('#write textarea').fill('30 分単位で選べることも書いて');
-    await save(page, 'comment');
+    await savePart(page, 'comment', page.locator('#write'), { height: 380, top: 160 });
     await page.locator('#write .add').click();
     await page.frameLocator('iframe').locator('.half:nth-child(2) img').click();
     await page.locator('#write textarea').fill('新しい画面の画像に差し替えたい');
     await page.locator('#write .add').click();
     await page.locator('#comment-list').click();
-    await save(page, 'comment-list');
+    await savePart(page, 'comment-list', page.locator('#comments'), { height: 460, top: 70 });
     await page.locator('#comments .remove').first().click();
     await page.mouse.move(0, 0);
-    await save(page, 'delete');
+    await savePart(page, 'delete', page.locator('#ask'), { height: 280, top: 60 });
   })(),
 ]);
 await browser.close();

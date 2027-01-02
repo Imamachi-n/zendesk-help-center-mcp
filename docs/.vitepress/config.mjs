@@ -1,6 +1,7 @@
 import { copyFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { defineConfig } from 'vitepress';
+import { manualParts } from './markdown.mjs';
 
 const REPOSITORY = 'https://github.com/Imamachi-n/zendesk-help-center-mcp';
 const BASE = '/zendesk-help-center-mcp/';
@@ -10,7 +11,7 @@ const ICONS = ['images/icon.svg', 'images/icon.png'];
 const SITE = `https://imamachi-n.github.io${BASE}`;
 const CARD = 'images/card.png';
 const property = (name, content) => ['meta', { property: name, content }];
-const page = (text, link) => ({ text, link });
+const page = (text, link, activeMatch) => ({ text, link, activeMatch });
 
 export default defineConfig({
   lang: 'ja',
@@ -43,6 +44,7 @@ export default defineConfig({
   markdown: {
     // An address in an example is not a page to open.
     linkify: false,
+    config: manualParts,
     anchor: {
       // The usual one drops the marks of letters, which turns プ into フ.
       slugify: (heading) =>
@@ -55,10 +57,11 @@ export default defineConfig({
     },
   },
   themeConfig: {
+    logo: { src: `/${ICONS[0]}`, alt: '' },
     nav: [
-      page('使い方', '/guide/overview'),
+      page('使い方', '/guide/overview', '^/(guide|preview)/'),
       page('サンプル', '/samples'),
-      page('リファレンス', '/reference/tools'),
+      page('リファレンス', '/reference/tools', '^/reference/'),
     ],
     sidebar: [
       {

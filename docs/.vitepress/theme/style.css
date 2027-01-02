@@ -1,72 +1,582 @@
-/* The blue of the preview page, so that the manual and the tool look related. */
+/* The look of the preview page (src/preview-assets.ts), so that the manual and the tool are plainly one thing:
+   ink on paper, set apart by lines. Red and blue are for before and after, yellow is for comments. */
 :root {
-  --vp-c-brand-1: #0b4a94;
-  --vp-c-brand-2: #083a75;
-  --vp-c-brand-3: #0b4a94;
-  --vp-c-brand-soft: #0b4a9414;
-  --vp-font-family-base: system-ui, 'Hiragino Sans', 'Noto Sans JP', sans-serif;
-  --vp-home-hero-name-color: var(--vp-c-text-1);
+  --paper: #fff;
+  --ink: #161616;
+  --dim: #666662;
+  --line: #dcdcd8;
+  --fold: #f3f3f0;
+  --comment: #ffe866;
+  --before: #fdeeea;
+  --before-ink: #c4290a;
+  --after: #e9f0fa;
+  --after-ink: #0b4a94;
+  --act-on: #083a75;
+  --act-ink: #fff;
 }
 .dark {
-  --vp-c-brand-1: #93bff4;
-  --vp-c-brand-2: #b0d2f9;
-  --vp-c-brand-3: #2c6fbe;
-  --vp-c-brand-soft: #93bff429;
+  --paper: #191918;
+  --ink: #ecebe6;
+  --dim: #a09f99;
+  --line: #393936;
+  --fold: #252523;
+  --comment: #4a3d00;
+  --before: #35201a;
+  --before-ink: #ff8a6b;
+  --after: #1a2a3d;
+  --after-ink: #8fbff5;
+  --act-on: #b0d2f9;
+  --act-ink: #10233a;
 }
-.vp-doc img {
-  border: 1px solid var(--vp-c-divider);
-  border-radius: 6px;
+:root,
+.dark {
+  --vp-c-bg: var(--paper);
+  --vp-c-bg-alt: var(--fold);
+  --vp-c-bg-elv: var(--paper);
+  --vp-c-bg-soft: var(--fold);
+  --vp-c-text-1: var(--ink);
+  --vp-c-text-2: var(--dim);
+  --vp-c-text-3: var(--dim);
+  --vp-c-divider: var(--line);
+  --vp-c-border: var(--dim);
+  --vp-c-gutter: var(--line);
+  --vp-c-brand-1: var(--after-ink);
+  --vp-c-brand-2: var(--act-on);
+  --vp-c-brand-3: var(--after-ink);
+  --vp-c-brand-soft: var(--after);
+  --vp-code-color: var(--ink);
+  --vp-code-bg: var(--fold);
+  --vp-code-block-bg: var(--fold);
+  --vp-sidebar-bg-color: var(--fold);
+  /* As wide as the name of the tool needs. */
+  --vp-sidebar-width: 288px;
+  --vp-font-family-base: system-ui, 'Hiragino Sans', 'Noto Sans JP', sans-serif;
 }
-.vp-doc :is(p, li, td, h1, h2, h3),
-.VPHero :is(.text, .tagline) {
-  word-break: auto-phrase;
+:focus-visible {
+  outline: 2px solid var(--after-ink);
+  outline-offset: 2px;
 }
-/* A long table scrolls by itself on a phone, but short cells must not become one letter wide. */
-.vp-doc :is(th, td) {
-  min-width: 8em;
+/* VitePress moves the focus to an empty mark when another page opens. */
+[tabindex='-1']:focus-visible {
+  outline: none;
 }
-
-.vp-doc :is(h1, h2, h3) {
-  letter-spacing: 0;
-}
-
-/* Made for a square logo. The screen of the tool is wide. */
-.VPHero .image-container {
-  width: 100% !important;
-  height: auto !important;
-  transform: none !important;
-}
-.VPHero .image {
-  margin: 0 !important;
-}
-@media (max-width: 959px) {
-  .VPHero .image {
-    margin-bottom: 24px !important;
+/* VitePress measures these without the scroll bar but the article with it, which leaves a gap between them. */
+@media (min-width: 1440px) {
+  .Layout .VPSidebar.VPSidebar,
+  .Layout .VPNavBar.has-sidebar .container > .title {
+    width: calc((100vw - var(--vp-layout-max-width)) / 2 + var(--vp-sidebar-width));
+    padding-left: calc((100vw - var(--vp-layout-max-width)) / 2 + 32px);
   }
-}
-.VPHero .image-bg {
-  display: none;
-}
-.hero-picture {
-  width: 100%;
-  border: 1px solid var(--vp-c-divider);
-  border-radius: 8px;
 }
 .dark .in-light,
 html:not(.dark) .in-dark {
   display: none;
 }
-.VPHero :is(.name, .text) {
-  max-width: none !important;
-  font-size: 30px !important;
-  line-height: 1.4 !important;
-  letter-spacing: 0 !important;
+
+/* The frame around a page */
+.VPNavBarTitle .logo {
+  width: 22px;
+  height: 22px;
 }
-.VPHero .name {
-  color: var(--vp-c-text-2);
-  font-size: 18px !important;
+.VPNavBarMenuLink.active {
+  font-weight: 700 !important;
+  color: var(--ink) !important;
 }
-.VPHero .tagline {
-  font-size: 16px !important;
-  line-height: 1.8 !important;
+@media (min-width: 768px) {
+  .DocSearch-Button {
+    border: 1px solid var(--line) !important;
+    border-radius: 3px !important;
+  }
+}
+@media (min-width: 960px) {
+  .VPNavBarTitle .title {
+    font-size: 15px;
+  }
+}
+/* Where the reader is, as in the outline of the preview page. */
+.VPSidebarItem.is-active > .item .link > .text {
+  position: relative;
+  font-weight: 700 !important;
+  color: var(--ink) !important;
+}
+.VPSidebarItem.is-active > .item .link > .text::before {
+  content: '';
+  position: absolute;
+  inset: 6px auto 6px -12px;
+  width: 3px;
+  background: var(--ink);
+}
+.VPDocAsideOutline .outline-marker {
+  width: 3px !important;
+  border-radius: 0 !important;
+  background: var(--ink) !important;
+}
+.VPDocAsideOutline .outline-link.active {
+  font-weight: 700;
+}
+.pager-link {
+  border-color: var(--dim) !important;
+  border-radius: 3px !important;
+}
+.pager-link:hover {
+  background: var(--fold);
+}
+
+/* Text */
+@media (min-width: 1280px) {
+  .VPDoc.has-aside .content-container {
+    max-width: 752px !important;
+  }
+}
+/* Between words, not within them. On a phone that would leave half of many lines empty. */
+:is(.vp-doc, .Home) :is(h1, h2, h3) {
+  word-break: auto-phrase;
+}
+@media (min-width: 640px) {
+  :is(.vp-doc, .Home) :is(p, li, td) {
+    word-break: auto-phrase;
+  }
+}
+.vp-doc :is(h1, h2, h3) {
+  letter-spacing: 0;
+  font-weight: 700;
+}
+.vp-doc h2 {
+  margin-top: 44px;
+}
+.vp-doc .step {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin-right: 10px;
+  border-radius: 3px;
+  background: var(--ink);
+  color: var(--paper);
+  font-size: 16px;
+  line-height: 1;
+  vertical-align: 2px;
+}
+.vp-doc .step i {
+  position: absolute;
+  width: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.vp-doc :not(pre, h1, h2, h3) > code {
+  border-radius: 3px;
+}
+.vp-doc kbd {
+  display: inline-block;
+  min-width: 26px;
+  margin: 0 2px;
+  padding: 0 7px;
+  border: 1px solid var(--dim);
+  border-radius: 3px;
+  background: var(--fold);
+  font:
+    13px/20px system-ui,
+    sans-serif;
+  text-align: center;
+  white-space: nowrap;
+}
+.vp-doc .keys {
+  white-space: nowrap;
+}
+.vp-doc div[class*='language-'] {
+  border-radius: 3px;
+}
+:is(.vp-doc, .Home) del {
+  color: var(--before-ink);
+  text-decoration: line-through 2px;
+}
+:is(.vp-doc, .Home) ins {
+  color: var(--after-ink);
+  text-decoration: none;
+  box-shadow: inset 0 -2px var(--after-ink);
+}
+.vp-doc mark {
+  background: var(--comment);
+  color: inherit;
+}
+
+/* Something to say to Claude */
+.vp-doc .ask {
+  margin: 16px 0;
+  padding: 8px 8px 12px 16px;
+  border: 1px solid var(--dim);
+  border-radius: 3px;
+}
+.vp-doc .who {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--dim);
+  font-size: 12px;
+  font-weight: 700;
+}
+.vp-doc .ask blockquote {
+  margin: 0;
+  padding: 0 8px 0 0;
+  border: 0;
+  color: var(--ink);
+}
+.vp-doc .ask p {
+  line-height: 26px;
+  overflow-wrap: anywhere;
+}
+.copy-ask {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 3px;
+  color: var(--dim);
+  font-size: 12px;
+}
+.copy-ask:hover {
+  background: var(--fold);
+  color: var(--ink);
+}
+.copy-ask svg {
+  width: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+}
+
+/* Three notes, told apart by how much they stand out: a hint, something to mind, a danger. */
+.vp-doc .custom-block {
+  border-radius: 3px;
+  color: var(--ink);
+}
+.vp-doc .custom-block:is(.tip, .details) {
+  border-color: var(--fold);
+  background: var(--fold);
+}
+.vp-doc .custom-block.warning {
+  border-color: var(--ink);
+  background: none;
+}
+.vp-doc .custom-block.danger {
+  border-color: var(--before-ink);
+  background: var(--before);
+}
+.vp-doc .custom-block.danger .custom-block-title {
+  color: var(--before-ink);
+}
+.vp-doc .custom-block :not(pre) > code {
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.vp-doc table {
+  display: table;
+  width: 100%;
+  border-top: 2px solid var(--ink);
+}
+.vp-doc tr,
+.vp-doc tr:nth-child(2n) {
+  border-top: 0;
+  border-bottom: 1px solid var(--line);
+  background: none;
+}
+.vp-doc :is(th, td) {
+  padding: 9px 16px 9px 0;
+  border: 0;
+  background: none;
+  font-size: 14px;
+  line-height: 22px;
+  vertical-align: top;
+}
+.vp-doc th {
+  color: var(--dim);
+  font-size: 12px;
+  font-weight: 700;
+}
+.vp-doc td {
+  overflow-wrap: anywhere;
+}
+.vp-doc td:first-child {
+  min-width: 10em;
+}
+@media (max-width: 639px) {
+  .vp-doc :is(table, tbody, tr, td) {
+    display: block;
+  }
+  .vp-doc thead {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  .vp-doc tr {
+    padding: 10px 0;
+  }
+  .vp-doc td {
+    padding: 0;
+  }
+  .vp-doc td:first-child {
+    margin-bottom: 2px;
+    font-weight: 700;
+  }
+  .vp-doc td[data-label]::before {
+    content: attr(data-label) '：';
+    color: var(--dim);
+  }
+}
+
+/* Pictures of the screen */
+.picture {
+  display: block;
+  width: 100%;
+  overflow: hidden;
+  border: 1px solid var(--dim);
+  border-radius: 3px;
+  cursor: zoom-in;
+}
+.picture img {
+  width: 100%;
+}
+.enlarged {
+  max-width: none;
+  max-height: none;
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--ink);
+  border-radius: 3px;
+  background: var(--paper);
+  cursor: zoom-out;
+}
+.enlarged::backdrop {
+  background: #000000a6;
+}
+.enlarged img {
+  max-width: calc(100vw - 32px);
+  max-height: calc(100vh - 32px);
+}
+.enlarged button {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--dim);
+  border-radius: 3px;
+  background: var(--paper);
+  font-size: 18px;
+  line-height: 1;
+}
+/* On a phone the whole picture is no larger than it was, so there it can be moved instead. */
+@media (max-width: 767px) {
+  .enlarged {
+    max-width: calc(100vw - 16px);
+    max-height: calc(100dvh - 16px);
+    overflow: auto;
+  }
+  .enlarged img {
+    width: 900px;
+    max-width: none;
+    max-height: none;
+  }
+  .enlarged button {
+    position: fixed;
+    top: 16px;
+    right: 16px;
+  }
+}
+
+/* A sample, or the top of the manual: a picture that opens the screen itself. */
+.stage {
+  display: block;
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--dim);
+  border-radius: 3px;
+  text-decoration: none !important;
+}
+.stage img {
+  width: 100%;
+}
+.stage span {
+  position: absolute;
+  right: 20px;
+  bottom: 20px;
+  padding: 0 18px;
+  border-radius: 3px;
+  background: var(--after-ink);
+  color: var(--act-ink);
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 42px;
+}
+.stage:hover span {
+  background: var(--act-on);
+}
+.vp-doc .stage {
+  margin: 16px 0;
+}
+.vp-doc .stage::after {
+  display: none !important;
+}
+@media (max-width: 639px) {
+  .stage span {
+    position: static;
+    display: block;
+    border-radius: 0;
+    text-align: center;
+  }
+}
+
+/* The top of the manual */
+.Home {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 72px 24px 48px;
+}
+.Home .name {
+  color: var(--dim);
+  font-weight: 700;
+}
+.Home h1 {
+  margin: 6px 0 10px;
+  font-size: clamp(30px, 4.4vw, 48px);
+  font-weight: 700;
+  line-height: 1.3;
+}
+.Home .lead {
+  font-size: 18px;
+  line-height: 1.8;
+}
+.Home .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 24px 0 48px;
+}
+.Home .actions a {
+  padding: 0 22px;
+  border: 1px solid var(--dim);
+  border-radius: 3px;
+  font-weight: 700;
+  line-height: 42px;
+}
+.Home .actions a:hover {
+  background: var(--fold);
+}
+.Home .actions .main {
+  border-color: var(--after-ink);
+  background: var(--after-ink);
+  color: var(--act-ink);
+}
+.Home .actions .main:hover {
+  background: var(--act-on);
+}
+.Home h2 {
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.5;
+}
+.steps {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 32px;
+  margin: 72px 0;
+  counter-reset: step;
+}
+.steps li {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 16px;
+  border-top: 3px solid var(--ink);
+  counter-increment: step;
+}
+.steps h2 {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  font-size: 19px;
+}
+.steps h2::before {
+  content: counter(step);
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 3px;
+  background: var(--ink);
+  color: var(--paper);
+  font-size: 16px;
+  line-height: 1;
+}
+.steps :is(.said, .edit) {
+  padding: 10px 14px;
+  border: 1px solid var(--dim);
+  border-radius: 3px;
+}
+.steps .edit {
+  border-color: var(--fold);
+  background: var(--fold);
+}
+.feature {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 666px);
+  gap: 48px;
+  align-items: center;
+  padding: 48px 0;
+  border-top: 1px solid var(--line);
+}
+.feature p {
+  margin: 8px 0 14px;
+  line-height: 1.8;
+}
+.feature a {
+  color: var(--after-ink);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.feature dl {
+  border-top: 2px solid var(--ink);
+}
+.feature dl div {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+.feature dt {
+  font-weight: 700;
+}
+.feature > img {
+  border: 1px solid var(--dim);
+  border-radius: 3px;
+}
+@media (max-width: 899px) {
+  .Home {
+    padding-top: 40px;
+  }
+  .steps,
+  .feature {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .steps {
+    margin: 48px 0;
+  }
+  .feature {
+    gap: 20px;
+    padding: 32px 0;
+  }
+  .feature dl div {
+    grid-template-columns: auto auto;
+    justify-content: space-between;
+  }
+  .feature dt {
+    white-space: nowrap;
+  }
+  .feature dd {
+    word-break: auto-phrase;
+    text-align: right;
+  }
 }

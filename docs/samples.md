@@ -11,7 +11,7 @@ import { withBase } from 'vitepress';
 
 会議室の予約方法の記事を日本語・アメリカ英語・タイ語でまとめて直した例です。
 
-<a :href="withBase('/samples/update.html')" target="_blank">更新のサンプルを開く</a>
+<a class="stage" :href="withBase('/samples/update.html')" target="_blank"><img class="in-light" src="./images/sample-update.png" alt=""><img class="in-dark" src="./images/sample-update-dark.png" alt=""><span>更新のサンプルを開く</span></a>
 
 - 日本語の目次から変更した所に移ってみる
 - 英語を **日本語と比較** にして、「原文だけ」の段落を探してみる。わざと直し忘れを残してあります
@@ -21,7 +21,7 @@ import { withBase } from 'vitepress';
 
 同じ記事を 3 つの言語で新しく作る例です。
 
-<a :href="withBase('/samples/new.html')" target="_blank">新規作成のサンプルを開く</a>
+<a class="stage" :href="withBase('/samples/new.html')" target="_blank"><img class="in-light" src="./images/sample-new.png" alt=""><img class="in-dark" src="./images/sample-new-dark.png" alt=""><span>新規作成のサンプルを開く</span></a>
 
 - 全文が 1 列に並びます
 - 文を選んでコメントを書いてみる
