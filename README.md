@@ -39,7 +39,8 @@ Zendesk Help Center の記事を Claude などの AI クライアントから安
 ## 開発
 
 ```bash
-pnpm check    # 整形・lint・型・テスト・ビルドをまとめて確認（CI と同じ）
+pnpm check    # 整形・lint・型・テスト・ビルドをまとめて確認
+pnpm test:browser   # プレビュー画面とマニュアルを 3 つのブラウザで確認（CI でも走る）
 pnpm format   # 整形
 pnpm screenshots   # README とマニュアルの画像を架空の記事で撮り直す
 pnpm docs:dev      # マニュアルを書きながら見る（サンプルは開けない）

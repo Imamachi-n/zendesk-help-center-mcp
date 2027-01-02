@@ -273,7 +273,7 @@ describe(name, () => {
     const before = { chosen: await shot(column), other: await shot(other) };
     await press(column);
     // WebKit may paint the selection a little later.
-    await expect.poll(() => change(column, before.chosen)).toBeGreaterThan(0.1);
+    await expect.poll(() => change(column, before.chosen), { timeout: 5_000 }).toBeGreaterThan(0.1);
     expect(await change(other, before.other)).toBeLessThan(0.001);
     await hold(false);
     await page.locator('#write').waitFor();

@@ -27,6 +27,21 @@ it('links from the README only to pages of the manual that exist', () => {
   ).toEqual([]);
 });
 
+it('has the same colors in the manual as in the preview', () => {
+  const colors = (file: string, dark: RegExp) => {
+    const text = readFileSync(path.join(root, file), 'utf8');
+    const from = text.search(dark);
+    return [text.slice(0, from), text.slice(from, text.indexOf('}', from))].map((part) =>
+      Object.fromEntries([...part.matchAll(/(--[a-z-]+):\s*(#\w+)/g)].map((m) => [m[1], m[2]])),
+    );
+  };
+  const preview = colors('src/preview-assets.ts', /:root\[data-theme=dark\]/);
+  const manual = colors('docs/.vitepress/theme/style.css', /^\.dark \{/m);
+  expect(Object.keys(preview[0]!)).toContain('--before-ink');
+  expect(Object.keys(preview[1]!)).toEqual(Object.keys(preview[0]!));
+  expect(manual).toMatchObject(preview);
+});
+
 it('shows every picture of docs/images in the README or the manual', () => {
   const pages = ['README.md', ...globSync('docs/*/*.md', { cwd: root })];
   const shown = pages.flatMap((page) =>

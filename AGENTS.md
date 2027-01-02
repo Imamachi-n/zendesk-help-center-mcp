@@ -23,9 +23,12 @@ Zendesk Help Center の記事を編集するローカル MCP サーバー。使�
 ## 確認
 
 - 変更したら `pnpm check` を通す
-- プレビュー画面を変えたら `pnpm test:browser` も通す。ブラウザごとに動きが違うので、3 つとも通す。初回は `pnpm exec playwright install chromium webkit firefox` を実行する
+- プレビュー画面か、マニュアルの見た目や部品（`docs/.vitepress/`）を変えたら `pnpm test:browser` も通す。ブラウザごとに動きが違うので、3 つとも通す。初回は `pnpm exec playwright install chromium webkit firefox` を実行する
+- プレビュー画面とマニュアルの見た目はそろえる。色を使うのは変更前（朱）・変更後（青）・コメント（黄）だけにし、ほかは墨と紙と線で見せる
 - 見た目を変えたら、ライトモード・ダークモード・スマホの幅を目で見る。`pnpm screenshots` で README とマニュアルの画像を撮り直し、コミットする前に 1 枚ずつ見る
 - 使い方が変わったら、`docs/` のマニュアルを直す。[README.md](README.md) には概要とマニュアルへのリンクだけを置き、同じ説明を書かない。`main` に push すると、CI が GitHub Pages に公開する。サンプルはそのときの画面で作り直されるので、手では直さない。記事の文章は `samples/` にある
+- マニュアルの文章だけを変えたときは `pnpm docs:build` を通す。リンク切れがあると止まる
+- マニュアルと README の文章は、見出しにも本文にも要らない読点を入れない。「できない」より「できる」を先に書く
 - バグを直すときは、先に失敗するテストを書く。後から足したテストは、コードをわざと壊して落ちることを確かめる
 - `src/zendesk.ts` を変えたら、`ZENDESK_SUBDOMAIN=example pnpm smoke 123456789` で実際の Help Center でも確かめる（読み取りだけ）。サブドメインと記事 ID はユーザーに聞く。想定と違ったら、`test/fake-zendesk.ts` を実際の挙動に合わせる
 - `save_draft`・`upload_image` と、手元の画像を使った本文のプレビューは、本物の Zendesk に書き込む。動作確認のために、ユーザーに確認せずに使わない
@@ -33,5 +36,6 @@ Zendesk Help Center の記事を編集するローカル MCP サーバー。使�
 ## 進め方
 
 - PR を作らずに `main` へ入れてよい。push すると公開されるので、先にユーザーに確認し、push したら CI の結果まで見る
+- リリースもユーザーに確認してから行う。`package.json` と `src/server.ts` のバージョンを上げて `main` に入れ、CI が通ってから `v1.2.0` の形のタグで GitHub のリリースを公開する
 - ツールを変えても、Claude Code で MCP をつなぎ直すまで、前のサーバーが動き続ける
 - Zendesk の API トークンは 2027-04-30 に廃止されるので、OAuth だけを使う

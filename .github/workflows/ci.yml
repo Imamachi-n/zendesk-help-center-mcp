@@ -63,7 +63,7 @@ jobs:
 
   publish-manual:
     if: github.event_name == 'push'
-    needs: [check, manual]
+    needs: [check, browser, manual]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

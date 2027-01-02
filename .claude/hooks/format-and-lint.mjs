@@ -12,7 +12,7 @@ if (!inside || !existsSync(file) || !existsSync(bin('prettier'))) process.exit(0
 
 const run = (name, args) => spawnSync(bin(name), args, { cwd: root, encoding: 'utf8' });
 const results = [run('prettier', ['--write', '--ignore-unknown', file])];
-if (/\.m?[jt]s$/.test(file)) results.push(run('oxlint', ['--deny-warnings', file]));
+if (/\.(m?[jt]s|vue)$/.test(file)) results.push(run('oxlint', ['--deny-warnings', file]));
 
 const failed = results.filter((r) => r.status !== 0);
 if (failed.length) {
