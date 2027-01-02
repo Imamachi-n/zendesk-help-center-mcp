@@ -54,6 +54,8 @@ afterEach(async () => {
   expect(errors).toEqual([]);
   await page.close();
 });
+/** The font of the computer decides how wide the words are. That of Linux is a sixth wider than that of a Mac. */
+const widen = () => page.addStyleTag({ content: '.VPNavBarTitle { letter-spacing: 0.2em }' });
 const open = async (to: string) => {
   await page.goto(SITE + BASE + to);
   // The buttons work once Vue has taken over the page.
@@ -98,6 +100,7 @@ it('shows the picture of the chosen theme only', async () => {
 it.each([960, 1280, 1440, 1728])('keeps its name above the sidebar, %i px wide', async (width) => {
   await page.setViewportSize({ width, height: 800 });
   await open('guide/setup');
+  await widen();
   const right = (selector: string) =>
     page
       .locator(selector)
@@ -127,6 +130,7 @@ it('fits on a phone', async () => {
   await page.setViewportSize({ width: 390, height: 800 });
   for (const to of PAGES) {
     await open(to);
+    await widen();
     expect(await page.evaluate(() => document.documentElement.scrollWidth), to).toBe(390);
     // The cells of a row are below each other, as columns would be too narrow to read.
     const narrow = await page
