@@ -5,6 +5,7 @@ import {
   diffWords,
   foldUnchanged,
   markHtml,
+  mergeHtml,
   toBlocks,
 } from '../src/diff.js';
 
@@ -121,6 +122,65 @@ it.each([
   const [row] = compare(`<p>${before}</p>`, `<p>${after}</p>`);
   if (row?.type !== 'mod') throw new Error('expected an edited block');
   expect(markHtml(row.after, row.words, 'ins')).toBe(expected);
+});
+
+it.each([
+  [
+    'in front of the new ones',
+    '<p>朝 8:00 から</p>',
+    '<p>朝 7:30 から</p>',
+    '朝 <del data-gone>8:00</del><ins>7:30</ins> から',
+  ],
+  [
+    'where nothing replaces them',
+    '<p>すぐに、必ず押します</p>',
+    '<p>すぐに押します</p>',
+    'すぐに<del data-gone>、必ず</del>押します',
+  ],
+  [
+    'at the end',
+    '<p>ここを押します。急いで</p>',
+    '<p>ここを押します。</p>',
+    'ここを押します。<del data-gone>急いで</del>',
+  ],
+  [
+    'before a tag',
+    '<p>古い<b>画面</b>を開きます</p>',
+    '<p>新しい<b>画面</b>を開きます</p>',
+    '<del data-gone>古い</del><ins>新しい</ins><b>画面</b>を開きます',
+  ],
+  [
+    'as text, never as tags',
+    '<p>A &lt;b&gt; を選ぶ画面です</p>',
+    '<p>A を選ぶ画面です</p>',
+    'A <del data-gone>&#60;b&#62; </del>を選ぶ画面です',
+  ],
+  [
+    'in the cell where they were',
+    '<table><tr><td>けやき</td><td>6 人</td><td>電話</td></tr></table>',
+    '<table><tr><td>けやき</td><td>8 人</td><td></td></tr></table>',
+    '<span data-cell="td">けやき</span>\u2002<span data-cell="td"><del data-gone>6</del><ins>8</ins> 人</span>\u2002<span data-cell="td"><del data-gone>電話</del></span>',
+  ],
+])('mergeHtml puts the old words %s', (_name, before, after, expected) => {
+  const [row] = compare(before, after);
+  if (row?.type !== 'mod') throw new Error('expected an edited block');
+  expect(mergeHtml(row.before, row.after, row.words)).toBe(expected);
+});
+
+it('mergeHtml leaves alone what cannot be one', () => {
+  const merged = (before: string, after: string) => {
+    const [row] = compare(before, after);
+    if (row?.type !== 'mod') throw new Error('expected an edited block');
+    return mergeHtml(row.before, row.after, row.words);
+  };
+  expect(merged('<p><img src="/1"></p>', '<p><img src="/2"></p>')).toBeUndefined();
+  const row = (cells: string) => `<table><tr>${cells}</tr></table>`;
+  expect(
+    merged(
+      row('<td>会議室の名前</td><td>階</td>'),
+      row('<td>会議室の名前</td><td>階</td><td>人</td>'),
+    ),
+  ).toBeUndefined();
 });
 
 it('folds long unchanged runs but keeps one line of context', () => {

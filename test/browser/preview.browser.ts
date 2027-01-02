@@ -62,7 +62,7 @@ describe(name, () => {
     page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     page.setDefaultTimeout(5_000);
     errors = [];
-    page.on('pageerror', (e) => errors.push(e.message));
+    page.on('pageerror', (e) => errors.push(e.stack || e.message));
     // Never answered, so every test also shows that the page does not wait for pictures.
     await page.route(
       (url) => url.hostname === 'example.zendesk.com',
@@ -208,7 +208,7 @@ describe(name, () => {
     // What stays selected would be shown in both columns.
     expect(await selection()).toBe('');
     await write('短くして');
-    await page.locator('#send .send').click();
+    await page.locator('.actions .send').click();
     const [comment] = await within('comments', articles.waitForComments());
     expect(comment).toMatchObject({ text: '短くして', selected });
   });
@@ -402,7 +402,7 @@ describe(name, () => {
     await page.locator('#comment-list').click();
     await page.locator('.whole').click();
     await write('送る');
-    await page.locator('#send .send').click();
+    await page.locator('.actions .send').click();
     await page.locator('.whole').click();
     await write('あとで書いた');
     await page.locator('#comments .list .remove').first().click();
@@ -439,7 +439,7 @@ describe(name, () => {
     await click('招待', RIGHT);
     await page.locator('#write').waitFor({ state: 'hidden' });
 
-    await page.locator('#send .send').click();
+    await page.locator('.actions .send').click();
     expect(await within('comments', articles.waitForComments())).toMatchObject([
       { text: '直した' },
     ]);
@@ -475,11 +475,12 @@ describe(name, () => {
     }
   });
 
-  it('never covers the box with the send button', async () => {
+  it('never covers the box with what it says after sending', async () => {
     await select(LEFT, '招待', '招待');
     await write('一件目');
-    await page.locator('#send .send').waitFor();
-    // In a window that ends just below the box, which is where the send button is.
+    await page.locator('.actions .send').click();
+    await page.locator('#send').waitFor();
+    // In a window that ends just below the box, which is where the answer is.
     await select(RIGHT);
     const { y, height } = (await page.locator('#write').boundingBox())!;
     await page.locator('#write .cancel').click();
@@ -494,6 +495,41 @@ describe(name, () => {
     expect(top).toBe('追加');
     await page.locator('#write .add').click();
     expect(await page.locator('#comment-list em').textContent()).toBe('2');
+  });
+
+  it.each([1440, 390])('has one button that stands out, %i px wide', async (width) => {
+    await page.setViewportSize({ width, height: 800 });
+    const [send, copy, list] = ['.send', '.copy', '#comment-list'].map((b) =>
+      page.locator(`.actions ${b}`),
+    );
+    const color = (button: Locator) => button.evaluate((b) => getComputedStyle(b).backgroundColor);
+    const places = () =>
+      page.locator('.actions button:visible').evaluateAll((all) =>
+        all.map((e) => {
+          const { x, width } = e.getBoundingClientRect();
+          return [x, width].map((n) => Math.round(n * 10) / 10);
+        }),
+      );
+    // It is there from the start, which also tells that there is a way to answer.
+    expect(await send!.isDisabled()).toBe(true);
+    const title = page.locator('h1:visible');
+    expect(await title.evaluate((h) => h.scrollWidth - h.clientWidth)).toBe(0);
+    const [quiet, before] = [await color(send!), await places()];
+    await list!.click();
+    await page.locator('.whole').click();
+    await page.locator('#write textarea').fill('短くして');
+    expect(await send!.isEnabled()).toBe(true);
+    await write('短くして');
+    expect(await send!.getAttribute('aria-label')).toBe('Claude に送る（1 件）');
+    await page.mouse.move(5, 400);
+    expect(await color(send!)).not.toBe(quiet);
+    expect(await color(send!)).not.toBe(await color(copy!));
+    // The number must not move the buttons next to it.
+    expect(await places()).toEqual(before);
+    await send!.click();
+    await page.locator('#send').waitFor();
+    expect(await send!.isDisabled()).toBe(true);
+    expect(await places()).toEqual(before);
   });
 
   it('copies the article with its format, and never tags as plain text', async () => {
@@ -539,7 +575,7 @@ describe(name, () => {
     const waiting = articles.waitForComments();
     await select(RIGHT);
     await write('直して');
-    await page.locator('#send .send').click();
+    await page.locator('.actions .send').click();
     await waiting;
     const next = await edit('直した。');
     await page.locator('#send .newer').click();
@@ -585,7 +621,7 @@ describe(name, () => {
     await expect.poll(() => picture.getAttribute('class')).toBe('noted');
     await clickUntil('大きくして');
     await page.locator('#write .cancel').click();
-    await page.locator('#send .send').click();
+    await page.locator('.actions .send').click();
     expect(await within('comments', articles.waitForComments())).toMatchObject([
       { text: '大きくして', selected: '', paragraph: expect.stringContaining('［画像 ') },
     ]);
@@ -671,6 +707,27 @@ describe(name, () => {
     await expect.poll(columns).toEqual([1, 1]);
   });
 
+  it('works when the articles are ready before the script', async () => {
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.route('**/slow.js', async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      await route.fulfill({ body: '', contentType: 'text/javascript' });
+    });
+    await page.route(preview.previewUrl!, async (route) => {
+      const response = await route.fetch();
+      const body = (await response.text())
+        .replace(/<meta http-equiv[^>]+>/, '')
+        .replace('<script>', '<script src="/slow.js"></script><script>');
+      await route.fulfill({ body, contentType: 'text/html' });
+    });
+    await page.goto(preview.previewUrl!, { waitUntil: 'commit' });
+    await ready();
+    expect(errors).toEqual([]);
+    await page.locator('.next:visible').click();
+    expect(await page.locator('.position:visible').textContent()).toMatch(/^1 /);
+  });
+
   it('joins the rows of a table, and only those', async () => {
     const file = path.join(workspace, 'articles/100/ja/new.html');
     // The first row is now higher on the right than on the left.
@@ -684,18 +741,18 @@ describe(name, () => {
     await page.goto(previewUrl!, { waitUntil: 'commit' });
     await ready();
     await page.locator('.unfold').click();
-    const gaps = (column: string) =>
+    const gaps = (column: number) =>
       page
         .frameLocator('iframe')
-        .locator(`.half:${column}-child .tr`)
+        .locator(`.half:nth-child(${column}) .tr`)
         .evaluateAll((rows) =>
           rows.slice(1).map((row, i) => {
             const gap = row.getBoundingClientRect().top - rows[i]!.getBoundingClientRect().bottom;
             return gap > 10 ? 'apart' : Math.abs(gap) <= 1.1 ? 'joined' : gap;
           }),
         );
-    expect(await gaps('first')).toEqual(['joined']);
-    expect(await gaps('last')).toEqual(['joined', 'apart', 'joined']);
+    expect(await gaps(1)).toEqual(['joined']);
+    expect(await gaps(2)).toEqual(['joined', 'apart', 'joined']);
   });
 
   it('keeps the buttons for the next change under the pointer, also with warnings', async () => {
@@ -984,7 +1041,7 @@ describe(name, () => {
       const hint = (i: number) => rest(page.locator('[data-view]').nth(i));
       const press = async (key: string) => {
         await page.keyboard.press(key);
-        return (await current()).replace(/\s*要確認.*/s, '');
+        return current();
       };
       expect(await hint(1)).toMatch(/^次の言語へ.*→$/);
       expect(await hint(2)).toMatch(/^前の言語へ.*←$/);
@@ -1002,11 +1059,11 @@ describe(name, () => {
       const english = expect.stringContaining('/en-us/');
       expect(await opened()).toEqual([english]);
       // Also after a click on the article, and never while writing.
-      await row('Open from 7:30.').locator('.half').last().click();
+      await row('Open from 7:30.').locator('.half:visible').last().click();
       await page.keyboard.press('Alt+ArrowRight');
       await expect.poll(current).toContain('タイ語');
       await page.keyboard.press('Alt+ArrowLeft');
-      await row('Open from 7:30.').locator('.half').last().click({ clickCount: 3 });
+      await row('Open from 7:30.').locator('.half:visible').last().click({ clickCount: 3 });
       await page.locator('#write textarea').fill('書きかけ');
       expect(await press('Alt+ArrowRight')).toBe('アメリカ英語');
 
@@ -1017,13 +1074,14 @@ describe(name, () => {
         '↑',
         '→',
         '←',
-        'O',
-        'C',
         '+',
         '-',
         '0',
+        'O',
+        'C',
         'M',
         'A',
+        'S',
         'L',
         'D',
         '/',
@@ -1092,6 +1150,99 @@ describe(name, () => {
       expect(await moved('Unchanged 4')).toBeLessThan(2);
     });
 
+    it('stays at the same paragraph when the language changes', async () => {
+      await page.setViewportSize({ width: 1440, height: 400 });
+      const top = async (text: string) => (await row(text).first().boundingBox())!.y;
+      const cols = (await page.locator('.cols:visible').boundingBox())!;
+      const edge = cols.y + cols.height;
+      const name = (i: number) => page.locator('[data-view]').nth(i);
+      await page.locator('.unfold:visible').click();
+      await page.evaluate((by) => scrollBy(0, by), (await top('変えていない段落 7')) - edge - 5);
+      const before = await top('変えていない段落 7');
+      // A folded paragraph is where its fold is, and the source is next to a new translation.
+      await name(2).click();
+      expect(Math.abs((await top('変えていない段落 7')) - before)).toBeLessThan(2);
+      // Also with the button of a comparison below the name of a language.
+      await page.locator('.lang').nth(1).locator('[data-mode=translation]').click();
+      expect(Math.abs((await top('Unchanged 7')) - before)).toBeLessThan(2);
+      await page.locator('.change:visible', { hasText: '7:30' }).click();
+      const chosen = await top('Open from 7:30.');
+      await name(0).click();
+      expect(Math.abs((await top('7:30 からです。')) - chosen)).toBeLessThan(2);
+      expect(await row('7:30 からです。').getAttribute('class')).toContain('hit');
+      // From the top to the top, where the title and the warnings are.
+      await page.locator('.cols:visible').click({ position: { x: 300, y: 10 } });
+      await page.evaluate(() => scrollTo(0, 0));
+      await name(1).click();
+      expect(await page.evaluate(() => scrollY)).toBe(0);
+    });
+
+    it('goes to what a warning is about, one place after the other', async () => {
+      const body = ENGLISH.replace('<p>Unchanged 3</p>', '').replace('<p>Unchanged 9</p>', '');
+      await writeFile(path.join(workspace, 'short.html'), body);
+      const { previewUrl } = await articles.previewChange(100, [
+        { locale: 'en-us', bodyPath: 'short.html' },
+      ]);
+      await page.setViewportSize({ width: 1440, height: 400 });
+      await page.goto(previewUrl!, { waitUntil: 'commit' });
+      await ready();
+      const warning = () =>
+        page.locator('.warns:visible button', { hasText: '翻訳にない段落が 2' });
+      const hit = () => pane().frameLocator('iframe').locator('.hit');
+      const place = (await warning().boundingBox())!;
+      const [x, y] = [place.x + 20, place.y + place.height / 2];
+      for (const [text, count] of [
+        ['変えていない段落 10', '1 / 2'],
+        ['変えていない段落 11', '2 / 2'],
+        ['変えていない段落 10', '1 / 2'],
+      ] as const) {
+        // It stays under the mouse, although the page scrolls and the comparison changes.
+        await page.mouse.click(x, y);
+        expect(await pressed()).toBe('日本語と比較');
+        expect(await hit().innerText()).toContain(text);
+        expect(await warning().locator('em').textContent()).toBe(count);
+        const [row, note] = [
+          (await hit().boundingBox())!,
+          (await page.locator('.warns:visible').boundingBox())!,
+        ];
+        expect(row.y).toBeGreaterThanOrEqual(note.y + note.height);
+        expect(row.y + row.height).toBeLessThanOrEqual(400);
+      }
+      // Out of the way again as soon as something else is done.
+      await page.locator('.next:visible').click();
+      expect((await page.locator('.warns:visible').boundingBox())!.y).toBeLessThan(0);
+    });
+
+    it('goes to the first warning of a language from its tab', async () => {
+      const file = async (locale: string, body: string) => {
+        await writeFile(path.join(workspace, `${locale}-warned.html`), body);
+        return { locale, bodyPath: `${locale}-warned.html` };
+      };
+      const { previewUrl } = await articles.previewChange(100, [
+        // This one is about no place in the article.
+        await file('ja', `${JAPANESE}<!-- 1 -->`),
+        await file('en-us', ENGLISH.replace('<p>Unchanged 9</p>', '')),
+      ]);
+      await page.setViewportSize({ width: 1440, height: 400 });
+      await page.goto(previewUrl!, { waitUntil: 'commit' });
+      await ready();
+      const alert = (i: number) =>
+        page.locator('.lang').nth(i).getByRole('button', { name: '要確認' });
+      const note = async () => (await page.locator('.warns:visible').boundingBox())!;
+      await alert(1).click();
+      expect(await page.locator('.lang.current [data-view]').innerText()).toBe('アメリカ英語');
+      const hit = (await pane().frameLocator('iframe').locator('.hit').boundingBox())!;
+      const { y, height } = await note();
+      expect(y).toBeGreaterThan(0);
+      expect(hit.y).toBeGreaterThanOrEqual(y + height);
+      expect(hit.y + hit.height).toBeLessThanOrEqual(400);
+
+      await alert(0).click();
+      expect(await page.locator('.lang.current [data-view]').innerText()).toBe('日本語');
+      expect(await page.evaluate(() => scrollY)).toBe(0);
+      expect((await note()).y).toBeGreaterThan(0);
+    });
+
     it('goes back to the comparison in which a comment was written', async () => {
       await page.locator('[data-view]').nth(1).click();
       await page.keyboard.press('Alt+KeyL');
@@ -1133,8 +1284,23 @@ describe(name, () => {
       await page.goto(previewUrl!, { waitUntil: 'commit' });
       await ready();
       expect(await page.locator('h1:visible').textContent()).toBe('新しい記事');
-      expect(await columns()).toEqual(['変更後']);
+      expect(await columns()).toEqual(['本文']);
       expect(await page.locator('.bar [aria-pressed=true]').count()).toBe(0);
+      // All of it is new, so only the headings help to find a place.
+      expect(await pane().locator('.nav').innerText()).toBe('目次');
+      expect(await pane().locator('.side li').allInnerTexts()).toEqual(['冒頭', 'Invite', 'End']);
+      // Nothing else is in the list, so the headings are not packed like the changes are.
+      expect((await pane().locator('.side li').first().boundingBox())!.height).toBe(32);
+      await page.locator('#show-keys').click();
+      expect(await page.locator('#keys kbd:visible').allTextContents()).not.toContain('↓');
+      await page.keyboard.press('Escape');
+      const lines = async (width: number) => {
+        await page.setViewportSize({ width, height: 800 });
+        return (await row('おしまい').boundingBox())!.width;
+      };
+      // A longer line is hard to read, however wide the window is.
+      expect(await lines(1900)).toBe(await lines(1440));
+      expect(await lines(1440)).toBeLessThan(850);
       // There is nothing to paste into yet.
       expect(await page.locator('.copy').count()).toBe(0);
       await page.keyboard.press('Alt+ArrowRight');
@@ -1142,7 +1308,7 @@ describe(name, () => {
       expect(await pressed()).toBe('日本語と比較');
       expect(await columns()).toEqual(['原文（日本語）', '翻訳（アメリカ英語）']);
       await page.keyboard.press('Alt+ArrowRight');
-      expect(await columns()).toEqual(['変更後']);
+      expect(await columns()).toEqual(['本文']);
     });
 
     it('offers both comparisons for a single language too', async () => {
@@ -1162,11 +1328,251 @@ describe(name, () => {
     });
   });
 
+  describe('while reading', () => {
+    const SECTIONS = ['一', '二', '三', '四'];
+    /** Four sections with a change in each, and long parts between them that fold. */
+    const LONG = SECTIONS.map(
+      (n) =>
+        `<h2>見出し${n}</h2><p>予約は${n}回の前日までです。</p>${Array.from({ length: 14 }, (_, i) => `<p>そのままの段落 ${n}-${i}</p>`).join('')}`,
+    ).join('');
+    const row = (text: string) =>
+      page.locator('.pane:visible').frameLocator('iframe').locator('.row', { hasText: text });
+    const top = async (text: string) => (await row(text).first().boundingBox())!.y;
+    const edge = async () => {
+      const { y, height } = (await page.locator('.cols:visible').boundingBox())!;
+      return y + height;
+    };
+    const scrollToRow = async (text: string) =>
+      page.evaluate((by) => scrollBy(0, by), (await top(text)) - (await edge()) - 20);
+    const position = () => page.locator('.position:visible').textContent();
+    const reading = () => page.locator('.sec[aria-current=location]:visible').innerText();
+
+    beforeEach(async () => {
+      const zendesk = new FakeZendesk();
+      zendesk.article.ja!.body = LONG;
+      articles = new Articles(
+        { subdomain: 'example', workspace, clientId: 'client' },
+        new ZendeskClient('example', { fetch: zendesk.fetch, accessToken: async () => undefined }),
+      );
+      await articles.fetch(100, undefined);
+      await writeFile(path.join(workspace, 'long.html'), LONG.replaceAll('前日', '当日'));
+      const { previewUrl } = await articles.previewChange(100, [
+        { locale: 'ja', bodyPath: 'long.html' },
+      ]);
+      await page.setViewportSize({ width: 1440, height: 400 });
+      await page.goto(previewUrl!, { waitUntil: 'commit' });
+      await ready();
+    });
+
+    it('goes on from what is being read, not from the change that was chosen last', async () => {
+      const [previous, next] = ['.previous', '.next'].map((b) => page.locator(`${b}:visible`));
+      await page.locator('.unfold').click();
+      await scrollToRow('そのままの段落 二-5');
+      await next!.click();
+      expect(await position()).toBe('3 / 4');
+      await scrollToRow('そのままの段落 二-5');
+      await previous!.click();
+      expect(await position()).toBe('2 / 4');
+      // A chosen change that can still be seen is where it goes on from, and so is a chosen section.
+      await next!.click();
+      expect(await position()).toBe('3 / 4');
+      await page.locator('.sec', { hasText: '見出し二' }).click();
+      await next!.click();
+      expect(await position()).toBe('2 / 4');
+      await scrollToRow('そのままの段落 四-5');
+      await next!.click();
+      expect(await position()).toBe('1 / 4');
+    });
+
+    it('shows in the outline which section is being read', async () => {
+      await expect.poll(reading).toContain('冒頭');
+      await page.locator('.unfold').click();
+      await scrollToRow('そのままの段落 二-3');
+      await expect.poll(reading).toContain('見出し二');
+      await page.locator('.next').click();
+      expect(await page.locator('.change[aria-current=true]').count()).toBe(1);
+      await expect.poll(reading).toContain('見出し三');
+      // The last one is too short to reach the top of the window.
+      await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+      await expect.poll(reading).toContain('見出し四');
+      expect(await position()).toBe('4 か所');
+      expect(await page.locator('.change[aria-current=true]').count()).toBe(0);
+    });
+
+    it('scrolls the outline along, but never the page with it', async () => {
+      await page.setViewportSize({ width: 800, height: 400 });
+      await page.locator('.unfold').click();
+      await scrollToRow('そのままの段落 四-5');
+      const before = await page.evaluate(() => scrollY);
+      await expect.poll(reading).toContain('見出し四');
+      expect(await page.evaluate(() => scrollY)).toBe(before);
+    });
+
+    it('stays at the same paragraph when both versions go into one column', async () => {
+      // So narrow that the two versions of a changed paragraph are below each other.
+      await page.setViewportSize({ width: 390, height: 700 });
+      await page.locator('.unfold').click();
+      // Twice, as the names of the columns only reach their place at the top with the first.
+      for (let i = 0; i < 2; i++) await scrollToRow('そのままの段落 三-5');
+      const before = await top('そのままの段落 三-5');
+      for (const name of ['重ねる', '並べる']) {
+        await page.getByRole('button', { name }).click();
+        expect(Math.abs((await top('そのままの段落 三-5')) - before)).toBeLessThan(2);
+      }
+    });
+
+    it('stays at the same paragraph when the folded ones open and close', async () => {
+      // Low enough to scroll to any paragraph, also when most of them are folded.
+      await page.setViewportSize({ width: 1440, height: 240 });
+      const button = page.locator('.unfold');
+      await scrollToRow('予約は二回');
+      const before = await top('予約は二回');
+      await button.click();
+      expect(Math.abs((await top('予約は二回')) - before)).toBeLessThan(2);
+      await button.click();
+      expect(Math.abs((await top('予約は二回')) - before)).toBeLessThan(2);
+      // Where the paragraph itself folds away, its fold takes its place.
+      await button.click();
+      await scrollToRow('そのままの段落 二-6');
+      await button.click();
+      const fold = page.frameLocator('iframe').locator('summary').nth(1);
+      expect(Math.abs((await fold.boundingBox())!.y - (await edge()))).toBeLessThan(40);
+    });
+  });
+
+  describe('with both versions in one column', () => {
+    const both = () => page.frameLocator('iframe').locator('.both');
+    const show = (name: string) => page.getByRole('button', { name }).click();
+    const visible = (selector: string) =>
+      page.frameLocator('iframe').locator(`${selector}:visible`).count();
+    const columnsOf = () =>
+      page
+        .frameLocator('iframe')
+        .locator('.row.mod')
+        .first()
+        .evaluate((row) => getComputedStyle(row).gridTemplateColumns.split(' ').length);
+
+    beforeEach(async () => {
+      const file = path.join(workspace, 'articles/100/ja/new.html');
+      const body = BODY.replace('一つ目の段落です', '最初の段落です')
+        .replace(`<p>${SECOND}</p>`, '')
+        .replace('管理者', '責任者')
+        .replace('終わり。</p>', '終わり。</p><p>足した段落。</p>');
+      await writeFile(file, body);
+      preview = await articles.previewChange(100, [{ locale: 'ja', bodyPath: file }]);
+      await page.goto(preview.previewUrl!, { waitUntil: 'commit' });
+      await ready();
+    });
+
+    it('shows every paragraph once, with the old words in front of the new ones', async () => {
+      expect([await columnsOf(), await visible('.both')]).toEqual([2, 0]);
+      await show('重ねる');
+      expect(await columnsOf()).toBe(1);
+      expect(await both().first().innerText()).toMatch(/^一つ目\s*最初の段落です。/);
+      expect(await both().last().locator('.tr>span').count()).toBe(1);
+      const halves = await page
+        .frameLocator('iframe')
+        .locator('.row')
+        .evaluateAll((rows) =>
+          rows
+            .filter((r) => !r.closest('details'))
+            .map((r) => [...r.children].filter((h) => h.getClientRects().length).length),
+        );
+      expect(new Set(halves)).toEqual(new Set([1]));
+      expect(await visible('.del>.old')).toBe(1);
+      expect(await visible('.add>.now')).toBe(1);
+      expect(await page.locator('.cols > span:visible').count()).toBe(1);
+
+      await page.reload({ waitUntil: 'commit' });
+      await ready();
+      expect(await columnsOf()).toBe(1);
+      await page.keyboard.press('Alt+KeyS');
+      expect(await columnsOf()).toBe(2);
+      expect(await page.locator('.cols > span:visible').count()).toBe(2);
+    });
+
+    it('says what each of the two icons does', async () => {
+      for (const name of ['左右に並べる', '1 列に重ねる']) {
+        await rest(page.getByRole('button', { name }));
+        expect(await page.locator('#tip span').textContent()).toBe(name);
+        await page.mouse.move(700, 600);
+      }
+    });
+
+    it('comments on the new words', async () => {
+      await show('重ねる');
+      const words = both().first();
+      await words.click({ clickCount: 3 });
+      await page.locator('#write').waitFor();
+      await write('全体');
+      await words.locator('del').click();
+      await expect.poll(() => page.locator('#write textarea').inputValue()).toBe('全体');
+      await page.locator('#write .cancel').click();
+      await page.locator('.actions .send').click();
+      expect(await within('comments', articles.waitForComments())).toMatchObject([
+        {
+          text: '全体',
+          selected: '最初の段落です。左と右の列に同じ文が並びます。',
+          paragraph: '最初の段落です。左と右の列に同じ文が並びます。',
+        },
+      ]);
+    });
+
+    it('tells that only words that go away are meant', async () => {
+      await show('重ねる');
+      await both().first().locator('del').dblclick();
+      await page.locator('#write').waitFor();
+      await write('残して');
+      await page.locator('.actions .send').click();
+      const [comment] = await within('comments', articles.waitForComments());
+      expect(comment!.paragraph).toMatch(/^［なくなる言葉］最初の段落です。/);
+      expect('一つ目').toContain(comment!.selected);
+    });
+
+    it('marks a comment in the other layout too, and opens it from there', async () => {
+      const text = { left: '一つ目の段落', right: '最初の段落' };
+      await select(LEFT, text.left, text.left);
+      await write('左に書いた');
+      await show('重ねる');
+      await both().first().locator('ins').click();
+      await expect.poll(() => page.locator('#write textarea').inputValue()).toBe('左に書いた');
+      await page.locator('#write .cancel').click();
+      await page.locator('#comment-list').click();
+      await page.locator('#comments').getByRole('button', { name: '編集' }).click();
+      expect(await page.locator('#write').isVisible()).toBe(true);
+      // Written but not added yet, the box has to follow its text through every change of the layout.
+      await page.locator('#write textarea').fill('書きかけ');
+      for (const name of ['並べる', '重ねる']) await show(name);
+      expect(await page.locator('#write textarea').inputValue()).toBe('書きかけ');
+    });
+
+    it.each([1280, 1020, 390])('has room for its buttons, %i px wide', async (width) => {
+      await page.setViewportSize({ width, height: 800 });
+      for (const name of ['並べる', '重ねる']) {
+        await show(name);
+        const [label, buttons] = [
+          await page
+            .locator('.cols > span:visible')
+            .last()
+            .evaluate((span) => {
+              const range = document.createRange();
+              range.selectNodeContents(span);
+              return range.getBoundingClientRect().right;
+            }),
+          (await page.locator('.cols .buttons').boundingBox())!,
+        ];
+        expect(label).toBeLessThanOrEqual(buttons.x);
+        expect(buttons.x + buttons.width).toBeLessThanOrEqual(width);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+      }
+    });
+  });
+
   it('shows the key of a button when the mouse rests on it', async () => {
     const tip = page.locator('#tip');
     const buttons = page.locator('[data-key]:visible:not(:disabled)');
     const width = await page.evaluate(() => innerWidth);
-    expect(await buttons.count()).toBe(11);
+    expect(await buttons.count()).toBe(13);
     for (const button of await buttons.all()) {
       await rest(button);
       expect(await tip.locator('kbd').count()).toBe(2);
@@ -1188,7 +1594,7 @@ describe(name, () => {
     const list = page.locator('#keys');
     await page.locator('#show-keys').click();
     const shown = () => list.locator('kbd:last-child:visible').allTextContents();
-    expect(await shown()).toEqual(['↓', '↑', 'O', 'C', '+', '-', '0', 'M', 'A', 'D', '/']);
+    expect(await shown()).toEqual(['↓', '↑', '+', '-', '0', 'O', 'C', 'M', 'A', 'S', 'D', '/']);
     await page.keyboard.press('Escape');
     expect(await list.isVisible()).toBe(false);
     for (const shown of [true, false, true]) {
@@ -1204,6 +1610,36 @@ describe(name, () => {
     await page.locator('.unfold').evaluate((button) => button.remove());
     await page.keyboard.press('Alt+Slash');
     expect(await shown()).not.toContain('A');
+  });
+
+  it.each([
+    [1280, 480, 2],
+    [390, 760, 1],
+  ])('shows the keys, %i px wide and %i px high, in %i column(s)', async (width, height, count) => {
+    await page.setViewportSize({ width, height });
+    await page.locator('#show-keys').click();
+    const groups = await page.locator('#keys h2:visible').evaluateAll((all) =>
+      all.map((h) => {
+        const { x, y } = h.getBoundingClientRect();
+        return { x: Math.round(x), y: Math.round(y) };
+      }),
+    );
+    const lefts = [...new Set(groups.map(({ x }) => x))];
+    expect(lefts).toHaveLength(count);
+    // Each column starts at the same height.
+    const tops = lefts.map((left) => groups.find(({ x }) => x === left)!.y);
+    expect(new Set(tops).size).toBe(1);
+    const sheet = await page.locator('#keys').evaluate((el) => ({
+      cut: el.scrollWidth > el.clientWidth,
+      scrolls: el.scrollHeight > el.clientHeight,
+    }));
+    expect(sheet.cut).toBe(false);
+    if (count === 2) expect(sheet.scrolls).toBe(false);
+    const heights = await page
+      .locator('#keys dl div:visible')
+      .evaluateAll((rows) => rows.map((row) => row.getBoundingClientRect().height));
+    // No text needs a second line.
+    expect(Math.max(...heights) - Math.min(...heights)).toBeLessThan(2);
   });
 
   it('keeps what is being read in place while the size changes', async () => {

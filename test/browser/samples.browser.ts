@@ -45,7 +45,7 @@ it.each(['update', 'new'])('shows the sample "%s" and sends nothing', async (sam
   await page.locator('.whole').click();
   await page.locator('#write textarea').fill('短くして');
   await page.locator('#write .add').click();
-  await page.locator('#send .send').click();
+  await page.locator('.actions .send').click();
   await expect.poll(() => note.textContent()).toContain('Claude に届きません');
   expect(await page.locator('#comments .list li').count()).toBe(1);
 
@@ -56,4 +56,24 @@ it.each(['update', 'new'])('shows the sample "%s" and sends nothing', async (sam
   }
   expect(elsewhere).toEqual([]);
   expect(errors).toEqual([]);
+});
+
+it.each(['update', 'new'])('shows where the links in question lead in "%s"', async (sample) => {
+  await page.goto(`${SITE}/${sample}.html`);
+  const pane = page.locator('.pane:visible');
+  const english = page.locator('.lang').nth(1);
+  await english.locator('[data-view]').click();
+  await english.locator('[data-mode="translation"]').click();
+  await pane.locator('.warns button', { hasText: '原文にあるリンクが翻訳にない' }).click();
+  const notes = pane.frameLocator('iframe').locator('.row.hit .half .note');
+  await expect
+    .poll(() => notes.allInnerTexts())
+    .toEqual(['リンク先 /hc/ja/articles/305', 'リンク先 /hc/ja/articles/201']);
+
+  const thai = page.locator('.lang').nth(2);
+  await thai.locator('[data-view]').click();
+  const link = pane.frameLocator('iframe').locator('a[href="/hc/ja/articles/305"]');
+  await expect.poll(() => link.count()).toBe(2);
+  // The same article on both sides needs no second look.
+  expect(await pane.frameLocator('iframe').locator('.note').count()).toBe(0);
 });

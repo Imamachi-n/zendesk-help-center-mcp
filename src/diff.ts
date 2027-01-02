@@ -37,6 +37,15 @@ export type Row =
       words: WordOp[];
     };
 
+/** Something the person who approves the change should look at, and where it is. */
+export interface Warning {
+  text: string;
+  /** What the article has to be compared with to see it. */
+  compare: 'changes' | 'translation';
+  /** Empty if it is not about a place in the article. */
+  blocks: Block[];
+}
+
 const LEAVES = new Set(['p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'pre', 'blockquote', 'dt', 'dd']);
 const WRAPPERS = new Set(
   'article aside details div dl figcaption figure ol section summary table tbody tfoot thead ul'.split(
@@ -319,16 +328,33 @@ export function diffLines(rows: Row[]): string[] {
   });
 }
 
-/** One side's HTML with the edited words wrapped in <del> or <ins>, keeping the tags around them. */
-export function markHtml(block: Block, ops: WordOp[], tag: 'del' | 'ins'): string {
-  const edits: { from: number; to: number }[] = [];
+/** An edited part of a text, and the words that were there before. */
+interface Edit {
+  from: number;
+  to: number;
+  gone: string;
+}
+
+/** Where the edits are in the text of one side. */
+function editsOf(ops: WordOp[], tag: 'del' | 'ins', merging = false): Edit[] {
+  const edits: Edit[] = [];
   let length = 0;
   for (const op of ops) {
     const text = 'same' in op ? op.same : op[tag];
-    if (!('same' in op) && text) edits.push({ from: length, to: length + text.length });
+    const gone = merging && !('same' in op) ? op.del : '';
+    if (!('same' in op) && (text || gone)) {
+      edits.push({ from: length, to: length + text.length, gone });
+    }
     length += text.length;
   }
-  const root = fragment(block.html);
+  return edits;
+}
+
+// Told apart from a <del> that the article itself has.
+const goneHtml = (text: string) => `<del data-gone>${escapeHtml(text)}</del>`;
+
+function markEdits(root: HTMLElement, edits: Edit[], tag: 'del' | 'ins') {
+  const waiting = new Set(edits.filter((edit) => edit.gone));
   let offset = 0;
   const visit = (node: Node) => {
     // The parser counts <br> as a newline in an element's text.
@@ -340,14 +366,46 @@ export function markHtml(block: Block, ops: WordOp[], tag: 'del' | 'ins'): strin
     for (const edit of edits) {
       const from = Math.max(edit.from - offset, 0);
       const to = Math.min(edit.to - offset, text.length);
-      if (to <= from) continue;
-      html += `${escapeHtml(text.slice(done, from))}<${tag}>${escapeHtml(text.slice(from, to))}</${tag}>`;
-      done = to;
+      const end = offset + text.length;
+      // In front of the new words, or at the end of the words before it if nothing replaces them.
+      const here = waiting.has(edit) && (edit.to > edit.from ? edit.from < end : edit.from <= end);
+      if (to <= from && !here) continue;
+      html += escapeHtml(text.slice(done, from));
+      if (here && waiting.delete(edit)) html += goneHtml(edit.gone);
+      if (to > from) html += `<${tag}>${escapeHtml(text.slice(from, to))}</${tag}>`;
+      done = Math.max(from, to);
     }
     node.rawText = html + escapeHtml(text.slice(done));
     offset += text.length;
   };
   visit(root);
+  // There may be no text left to put them in.
+  for (const { gone } of waiting) root.insertAdjacentHTML('beforeend', goneHtml(gone));
+}
+
+/** One side's HTML with the edited words wrapped in <del> or <ins>, keeping the tags around them. */
+export function markHtml(block: Block, ops: WordOp[], tag: 'del' | 'ins'): string {
+  const root = fragment(block.html);
+  markEdits(root, editsOf(ops, tag), tag);
+  return root.innerHTML;
+}
+
+/** The new HTML with the old words in front of those that replace them. Undefined if the two cannot be one. */
+export function mergeHtml(before: Block, after: Block, ops: WordOp[]): string | undefined {
+  if (!before.html || !after.html) return undefined;
+  const root = fragment(after.html);
+  if (after.kind !== 'tr') {
+    markEdits(root, editsOf(ops, 'ins', true), 'ins');
+    return root.innerHTML;
+  }
+  // An edit can go across cells, but old words belong in the cell where they were.
+  const cells = (row: HTMLElement) => row.childNodes.filter((c) => !isText(c) || c.text.trim());
+  const [old, now] = [cells(fragment(before.html)), cells(root)];
+  if (old.length !== now.length) return undefined;
+  for (const [i, cell] of now.entries()) {
+    if (!(cell instanceof HTMLElement)) return undefined;
+    markEdits(cell, editsOf(diffWords(old[i]!.text, cell.text), 'ins', true), 'ins');
+  }
   return root.innerHTML;
 }
 

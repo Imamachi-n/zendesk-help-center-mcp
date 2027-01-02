@@ -1,4 +1,5 @@
-import { parse } from 'node-html-parser';
+import { parse, type HTMLElement } from 'node-html-parser';
+import type { Block, Warning } from './diff.js';
 
 const EMBEDS = 'iframe, video, [data-oembed-url]';
 
@@ -74,34 +75,8 @@ export function removedFrom(before: string[], after: string[]): string[] {
   });
 }
 
-/** In Japanese, because the preview page shows them to the person who approves the change. */
-export function findWarnings(before: string, after: string): string[] {
-  const warnings: string[] = [];
-  const doc = load(after);
-
-  const lostAnchors = removedFrom(
-    attributes(before, '[id]', 'id'),
-    attributes(after, '[id]', 'id'),
-  );
-  if (lostAnchors.length) {
-    warnings.push(
-      `見出しなどの ID がなくなり、そこへの直接リンクが切れる: ${lostAnchors.join(', ')}`,
-    );
-  }
-  const lostImages = removedFrom(images(before), images(after));
-  if (lostImages.length) warnings.push(`なくなる画像がある: ${lostImages.join(', ')}`);
-
-  const lostEmbeds =
-    load(before).querySelectorAll(EMBEDS).length - doc.querySelectorAll(EMBEDS).length;
-  if (lostEmbeds > 0) warnings.push(`動画などの埋め込みが ${lostEmbeds} 件なくなる`);
-
-  const localImages = images(after).filter((src) => !isPublicImage(src));
-  if (localImages.length) {
-    warnings.push(
-      `読者に表示されない画像がある（アップロードしていない可能性）: ${localImages.join(', ')}`,
-    );
-  }
-  const unsafe = doc
+const isUnsafe = (doc: HTMLElement) =>
+  doc
     .querySelectorAll('*')
     .some(
       (el) =>
@@ -110,14 +85,64 @@ export function findWarnings(before: string, after: string): string[] {
           ([name, value]) => /^(on|srcdoc$)/i.test(name) || runsScript(value),
         ),
     );
-  if (unsafe) {
-    warnings.push(
+
+interface Version {
+  html: string;
+  blocks: Block[];
+}
+
+/** In Japanese, because the preview page shows them to the person who approves the change. */
+export function findWarnings(old: Version, now: Version): Warning[] {
+  const [before, after] = [old.html, now.html];
+  const warnings: Warning[] = [];
+  const warn = (text: string, blocks: Block[] = []) =>
+    warnings.push({ text, compare: 'changes', blocks });
+  const doc = load(after);
+
+  const lostAnchors = removedFrom(
+    attributes(before, '[id]', 'id'),
+    attributes(after, '[id]', 'id'),
+  );
+  if (lostAnchors.length) {
+    warn(
+      `見出しなどの ID がなくなり、そこへの直接リンクが切れる: ${lostAnchors.join(', ')}`,
+      old.blocks.filter((b) =>
+        attributes(b.tag + b.html, '[id]', 'id').some((id) => lostAnchors.includes(id)),
+      ),
+    );
+  }
+  const lostImages = removedFrom(images(before), images(after));
+  const showing = (blocks: Block[], pictures: string[]) =>
+    blocks.filter((b) => b.kind === 'img' && pictures.includes(b.src));
+  if (lostImages.length) {
+    warn(`なくなる画像がある: ${lostImages.join(', ')}`, showing(old.blocks, lostImages));
+  }
+
+  const lostEmbeds =
+    load(before).querySelectorAll(EMBEDS).length - doc.querySelectorAll(EMBEDS).length;
+  if (lostEmbeds > 0) {
+    warn(
+      `動画などの埋め込みが ${lostEmbeds} 件なくなる`,
+      old.blocks.filter((b) => b.kind === 'embed'),
+    );
+  }
+
+  const localImages = images(after).filter((src) => !isPublicImage(src));
+  if (localImages.length) {
+    warn(
+      `読者に表示されない画像がある（アップロードしていない可能性）: ${localImages.join(', ')}`,
+      showing(now.blocks, localImages),
+    );
+  }
+  if (isUnsafe(doc)) {
+    warn(
       'スクリプトなど、プレビューで確かめられないもの（script・object・embed・base・meta タグ、on・srcdoc 属性、javascript: のリンク）が入っている',
+      now.blocks.filter((b) => isUnsafe(load(b.kind === 'code' ? b.text : b.tag + b.html))),
     );
   }
   const hidden = removedFrom(comments(after), comments(before));
   if (hidden.length) {
-    warnings.push(
+    warn(
       `プレビューに出ない HTML コメントが増えている: ${hidden.map((c) => c.slice(0, 80)).join(', ')}`,
     );
   }

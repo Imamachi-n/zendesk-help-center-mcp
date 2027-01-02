@@ -118,7 +118,7 @@ const save = (page, name) => page.screenshot({ path: path.join(OUT, `${name}.png
 async function select(page, text) {
   const [from, to] = await page.locator('iframe').evaluate((frame, text) => {
     const doc = frame.contentDocument;
-    const half = [...doc.querySelectorAll('.half:last-child')].find((h) =>
+    const half = [...doc.querySelectorAll('.half:nth-child(2)')].find((h) =>
       h.textContent.includes(text),
     );
     const { left, top } = frame.getBoundingClientRect();
@@ -193,6 +193,12 @@ await Promise.all([
   top('top-dark', 'dark'),
   (async () => save(await open(change.previewUrl), 'overview'))(),
   (async () => save(await open(change.previewUrl, { colorScheme: 'dark' }), 'dark'))(),
+  (async () => {
+    const page = await open(change.previewUrl);
+    await page.locator('[data-layout=over]').click();
+    await page.mouse.move(0, 0);
+    await save(page, 'over');
+  })(),
   (async () => save(await open(languages.previewUrl), 'languages'))(),
   (async () => save(await open(created.previewUrl), 'new'))(),
   (async () => {
@@ -227,7 +233,7 @@ await Promise.all([
     await page.locator('#write textarea').fill('30 分単位で選べることも書いて');
     await save(page, 'comment');
     await page.locator('#write .add').click();
-    await page.frameLocator('iframe').locator('.half:last-child img').click();
+    await page.frameLocator('iframe').locator('.half:nth-child(2) img').click();
     await page.locator('#write textarea').fill('新しい画面の画像に差し替えたい');
     await page.locator('#write .add').click();
     await page.locator('#comment-list').click();

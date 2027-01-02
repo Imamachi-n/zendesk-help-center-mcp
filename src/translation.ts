@@ -1,5 +1,5 @@
 import { diffArrays } from 'diff';
-import type { Block } from './diff.js';
+import type { Block, Warning } from './diff.js';
 
 /** A paragraph and its translation. One side is missing where the two articles do not line up. */
 export interface Pair {
@@ -69,25 +69,45 @@ const neutral = (link: string) =>
     .replace(/^(.*\/hc)\/[a-z]{2,3}(?:-[a-z0-9]{2,8})*(?=\/|$)/i, '$1')
     .replace(/(\/articles\/\d+)[^#?]*/, '$1');
 
-export function translationWarnings(pairs: Pair[]): string[] {
-  const count = (problem: Pair['problem']) => pairs.filter((p) => p.problem === problem).length;
-  const warnings: string[] = [];
-  if (count('missing')) {
-    warnings.push(`原文にあって翻訳にない段落が ${count('missing')} か所ある`);
-  }
-  if (count('extra')) warnings.push(`翻訳にだけある段落が ${count('extra')} か所ある`);
-  if (count('untranslated')) {
-    warnings.push(`原文のまま訳されていない所が ${count('untranslated')} か所ある`);
-  }
+const isElsewhere = (link: string) => !link.startsWith('#');
+
+/** Where the links of one side lead, if none of the other side leads there. The text of a link does not tell. */
+export function linksApart(pair: Pair, side: 'source' | 'translation'): string[] {
+  const other = pair[side === 'source' ? 'translation' : 'source'];
+  const known = new Set(other?.links.map(neutral));
+  return [...new Set(pair[side]?.links)].filter(
+    (link) => isElsewhere(link) && !known.has(neutral(link)),
+  );
+}
+
+export function translationWarnings(pairs: Pair[]): Warning[] {
+  const warnings: Warning[] = [];
+  const warn = (text: string, blocks: Block[]) =>
+    warnings.push({ text, compare: 'translation', blocks });
+  const count = (problem: Pair['problem'], text: (count: number) => string) => {
+    const blocks = pairs.flatMap((p) =>
+      p.problem === problem ? [(p.translation ?? p.source)!] : [],
+    );
+    if (blocks.length) warn(text(blocks.length), blocks);
+  };
+  count('missing', (n) => `原文にあって翻訳にない段落が ${n} か所ある`);
+  count('extra', (n) => `翻訳にだけある段落が ${n} か所ある`);
+  count('untranslated', (n) => `原文のまま訳されていない所が ${n} か所ある`);
   const linksOf = (side: 'source' | 'translation') =>
-    pairs.flatMap((p) => p[side]?.links ?? []).filter((link) => !link.startsWith('#'));
+    pairs.flatMap((p) => p[side]?.links ?? []).filter(isElsewhere);
   const only = (side: 'source' | 'translation', other: 'source' | 'translation') => {
     const known = new Set(linksOf(other).map(neutral));
     return [...new Set(linksOf(side))].filter((link) => !known.has(neutral(link)));
   };
+  const having = (side: 'source' | 'translation', links: string[]) =>
+    pairs.flatMap((p) => p[side] ?? []).filter((b) => b.links.some((l) => links.includes(l)));
   const lost = only('source', 'translation');
-  if (lost.length) warnings.push(`原文にあるリンクが翻訳にない: ${lost.join(', ')}`);
+  if (lost.length) {
+    warn(`原文にあるリンクが翻訳にない: ${lost.join(', ')}`, having('source', lost));
+  }
   const invented = only('translation', 'source');
-  if (invented.length) warnings.push(`原文にないリンクが翻訳にある: ${invented.join(', ')}`);
+  if (invented.length) {
+    warn(`原文にないリンクが翻訳にある: ${invented.join(', ')}`, having('translation', invented));
+  }
   return warnings;
 }

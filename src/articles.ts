@@ -281,7 +281,7 @@ export class Articles {
         locale: p.change.locale,
         kind: p.change.kind,
         canSaveAsDraft: p.change.kind !== 'update_published',
-        warnings: p.view.warnings,
+        warnings: p.view.warnings.map((w) => w.text),
         diffFile: path.join(this.#workspace.changeDir(p.changeId), 'diff.txt'),
       })),
       previewFile: path.join(dir, 'preview.html'),
@@ -648,7 +648,8 @@ export class Articles {
     const { kind, articleId, locale, before, after, source } = input;
     const oldBody = before?.body ?? '';
     const blocks = toBlocks(after.title, after.body);
-    const rows = alignBlocks(before ? toBlocks(before.title, oldBody) : [], blocks);
+    const oldBlocks = before ? toBlocks(before.title, oldBody) : [];
+    const rows = alignBlocks(oldBlocks, blocks);
     const diff = diffLines(rows);
     const sourceBlocks = source ? toBlocks(source.title, source.body) : [];
     const pairs = source && pairTranslation(sourceBlocks, blocks);
@@ -656,20 +657,24 @@ export class Articles {
       ? alignBlocks(toBlocks(source.before.title, source.before.body), sourceBlocks)
       : [];
     const warnings = [
-      ...findWarnings(oldBody, after.body),
+      ...findWarnings({ html: oldBody, blocks: oldBlocks }, { html: after.body, blocks }),
       ...(pairs ? translationWarnings(pairs) : []),
     ];
     if (before && !diff.length) {
-      warnings.push(
-        '差分に出ない HTML（囲みのタグや空白）だけが変わっている。before.html と after.html を見比べる',
-      );
+      warnings.push({
+        text: '差分に出ない HTML（囲みのタグや空白）だけが変わっている。before.html と after.html を見比べる',
+        compare: 'changes',
+        blocks: [],
+      });
     }
     if (!before) {
       const missing = missingIn(await this.#containers(input.sectionId), locale);
       if (missing.length) {
-        warnings.push(
-          `次の翻訳がないので、公開しても読者は ${locale} の記事にたどり着けない: ${missing.join(', ')}`,
-        );
+        warnings.push({
+          text: `次の翻訳がないので、公開しても読者は ${locale} の記事にたどり着けない: ${missing.join(', ')}`,
+          compare: 'changes',
+          blocks: [],
+        });
       }
     }
 
@@ -734,7 +739,7 @@ export class Articles {
       kind: change.kind,
       canSaveAsDraft: change.kind !== 'update_published',
       title: { before: change.baseTitle, after: after.title },
-      warnings: view.warnings,
+      warnings: view.warnings.map((w) => w.text),
       // Without an earlier version the diff would only repeat the file that was just written.
       ...(before && {
         linksAdded: removedFrom(links(after.body), links(oldBody)),

@@ -7,7 +7,7 @@ const COLORS = `
 --before:#35201a;--before-ink:#ff8a6b;--after:#1a2a3d;--after-ink:#8fbff5}`;
 
 export const PAGE_CSS = `${COLORS}
-:root{--zoom:1;--bar:56px;--stay:var(--bar);--act:var(--after-ink);--act-on:#083a75;--act-ink:#fff}
+:root{--zoom:1;--bar:56px;--stay:var(--bar);--head:40px;--act:var(--after-ink);--act-on:#083a75;--act-ink:#fff}
 :root[data-theme=dark]{--act-on:#b0d2f9;--act-ink:#10233a}
 *{box-sizing:border-box}[hidden]{display:none!important}
 body{margin:0;font:14px/1.6 system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;color:var(--ink);background:var(--paper);-webkit-font-smoothing:antialiased}
@@ -23,46 +23,61 @@ h1{margin:0;font-size:18px;line-height:1.4;letter-spacing:.01em}h1,.facts{min-wi
 .bar:has(.tabs){background:var(--fold);box-shadow:inset 0 -1px var(--line)}.bar:has(.tabs) .chip:not(.main):hover,.lang:not(.current) .modes button:hover{background:var(--line)}
 .tabs{display:flex;flex:1;min-width:0;margin-left:-11px;align-self:stretch;overflow-x:auto;scrollbar-width:none}
 .lang{display:flex;flex-direction:column;flex-shrink:0;justify-content:center;padding:0 10px 3px;border:solid transparent;border-width:3px 1px 0}
-.lang>button{padding:0 8px;border:0;background:none;color:var(--dim);text-align:left}.lang>button:hover{color:var(--ink)}.lang.current{border-color:var(--ink) var(--line) transparent;background:var(--paper)}.current>button{color:var(--ink);font-weight:700}
-.tabs em{margin-left:8px;color:var(--before-ink);font-style:normal;font-size:13px;font-weight:700}
+.name{display:flex;align-items:center}.name [data-view]{padding:0 8px;border:0;background:none;color:var(--dim);text-align:left}.name [data-view]:hover{color:var(--ink)}.lang.current{border-color:var(--ink) var(--line) transparent;background:var(--paper)}.current [data-view]{color:var(--ink);font-weight:700}
+/* The area to press is larger than what is drawn. */
+.alert{position:relative;display:inline-flex;gap:4px;align-items:center;height:20px;margin-right:8px;padding:0 7px 0 5px;border:1px solid var(--before-ink);border-radius:3px;background:var(--before);color:var(--before-ink);font-size:12px;font-weight:700;line-height:18px;font-variant-numeric:tabular-nums}.alert::after{content:"";position:absolute;inset:-7px -8px -3px -6px}.alert:hover{background:var(--before-ink);color:var(--paper)}.alert svg{width:13px;height:13px;stroke-width:2.2}
 .modes{display:flex;flex-shrink:0;border:1px solid var(--dim);border-radius:3px;overflow:hidden}.modes button{display:inline-flex;gap:6px;align-items:center;justify-content:center;min-height:28px;padding:0 12px 0 10px;border:0;background:none;color:var(--dim);font-size:13px;white-space:nowrap}.modes button:hover{background:var(--fold);color:var(--ink)}.modes svg{width:15px;height:15px}.modes [aria-pressed=true]{background:var(--ink)!important;color:var(--paper)!important;font-weight:700}
 .lang .modes{gap:2px;border:0;border-radius:0}.lang .modes button{min-height:24px;padding:0 8px;border-radius:3px;font-size:12px}
 .chip{min-height:30px;padding:0 12px;border:0;border-radius:3px;background:none;color:var(--ink);font-size:13px}.chip:hover{background:var(--fold)}
 .main{background:var(--act);color:var(--act-ink);font-weight:700}.main:hover{background:var(--act-on)}
-.actions{display:flex;gap:4px;align-items:center}.actions button{display:inline-flex;gap:7px;align-items:center;min-height:32px;white-space:nowrap}.actions .main{justify-content:center;margin-left:12px;padding:0 14px}
-.actions em{color:var(--before-ink);font-style:normal;font-size:14px;font-weight:700;line-height:20px}.actions em:empty{display:none}
+.actions{display:flex;gap:4px;align-items:center}.actions button{display:inline-flex;gap:7px;align-items:center;min-height:32px;white-space:nowrap}.copy{justify-content:center;margin-left:8px;border:1px solid var(--dim)}.offline .copy{border-color:var(--act);background:var(--act);color:var(--act-ink);font-weight:700}.offline .copy:hover{background:var(--act-on)!important}
+/* Read what was written, then send it: one thing after the other, so side by side. The number is in the corner, where it moves nothing. */
+.talk{display:flex;margin-left:8px}.talk[hidden]{display:none}.talk button{justify-content:center;border:1px solid var(--act);background:none;color:var(--ink);font-size:13px}.talk button:hover{background:var(--line)}
+#comment-list{position:relative;width:40px;padding:0;border-right:0;border-radius:3px 0 0 3px}#comment-list svg{width:18px;height:18px}#comment-list[aria-expanded=true]{border-color:var(--ink);background:var(--ink);color:var(--paper)}
+#comment-list em{position:absolute;top:-7px;left:-7px;min-width:18px;padding:0 4px;border-radius:9px;background:var(--before-ink);color:var(--paper);font-style:normal;font-size:11px;font-weight:700;line-height:18px;text-align:center}#comment-list em:empty{display:none}
+.talk .send{min-width:132px;padding:0 14px;border-radius:0 3px 3px 0;background:var(--act);color:var(--act-ink);font-weight:700}.talk .send:hover{background:var(--act-on)}.talk .send:disabled{background:none;color:var(--dim);cursor:default}
 svg{flex-shrink:0;width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8}
 .zoom{display:flex;align-items:center}.zoom button{justify-content:center;min-width:30px;padding:0 4px;font-variant-numeric:tabular-nums}.zoom .reset{min-width:46px}.zoom button:disabled{background:none;color:var(--dim);opacity:.5;cursor:default}
 .icon{justify-content:center;width:38px;padding:0}.icon svg{width:18px;height:18px}
 :root[data-theme=dark] .moon,:root:not([data-theme=dark]) .sun{display:none}
 .unfold{display:inline-flex;gap:6px;align-items:center}.unfold:not(.open) .fold,.unfold.open .spread{display:none}
 .top{position:sticky;top:var(--bar);z-index:5;display:flex;gap:20px;align-items:center;height:calc(var(--stay) - var(--bar));padding:0 20px;background:var(--paper)}.top .facts{flex-shrink:0}
-.facts{display:flex;gap:20px;align-items:center;line-height:20px;color:var(--dim);font-size:13px}.tag{color:var(--ink);font-weight:700}
+.facts{display:flex;gap:16px;align-items:center;line-height:20px;color:var(--dim);font-size:13px}
+/* Round, as it is no button: those have corners. */
+.tag{display:inline-flex;flex-shrink:0;gap:5px;align-items:center;padding:0 10px 0 8px;border-radius:10px;background:var(--line);color:var(--ink);font-size:12px;font-weight:700}.tag svg{width:12px;height:12px;stroke-width:2.2}
 .original{display:inline-flex;gap:5px;align-items:center;color:var(--ink);text-decoration-thickness:1px;text-underline-offset:3px}.original svg{width:13px;height:13px}
 .warns{display:flex;flex-wrap:wrap;gap:2px 16px;margin:8px 0 4px;padding:5px 12px;border:1.5px solid var(--before-ink);font-size:13px}.warns b{color:var(--before-ink)}
 .warns ul{flex:1 1 320px;margin:0;padding:0;list-style:none;overflow-wrap:anywhere}
+.warns button{display:flex;gap:10px;padding:0;border:0;background:none;text-align:left}.warns button span{text-decoration:underline 1px var(--dim);text-underline-offset:3px}.warns button:hover span{text-decoration-color:currentColor;text-decoration-thickness:2px}.warns em{flex-shrink:0;color:var(--dim);font-style:normal;font-variant-numeric:tabular-nums}
+/* After a jump it stays where it was at the top of the page, so the same button goes on to the next place.
+   The shadow hides the article in the gap above it. */
+.warns.on{position:sticky;top:calc(var(--stay) + var(--head) + 8px);z-index:3;max-height:40vh;overflow:auto;background:var(--paper);box-shadow:0 -8px var(--paper),0 6px 12px #0000001f}
 /* The outline needs more room for larger words, but most of the page is for the article. */
 .wrap{display:grid;grid-template-columns:max(216px,min(216px*var(--zoom),24vw)) minmax(0,1fr);gap:12px;padding:0 20px}
-.side{position:sticky;top:var(--stay);align-self:start;height:calc(100vh - var(--stay));overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;padding-bottom:24px}
+.side{position:sticky;top:var(--stay);align-self:start;height:calc(100vh - var(--stay));overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;margin-left:-8px;padding:0 0 24px 8px}
 /* As high as .cols, so that the lines of both go on across the page. */
-.nav,.cols{height:34px;border-bottom:1px solid var(--ink);background:var(--paper);font-size:13px}
-.nav{position:sticky;top:0;z-index:1;display:flex;gap:6px;align-items:center;margin-bottom:4px;border-top:3px solid var(--ink);font-variant-numeric:tabular-nums}
-.nav b{margin-right:auto}.nav span{color:var(--dim);font-size:12px}.nav button{width:26px;height:26px;border:0;border-radius:3px;background:none}.nav button:hover{background:var(--fold)}
+.nav,.cols{height:var(--head);border-bottom:1px solid var(--ink);background:var(--paper);font-size:13px}
+.nav{position:sticky;top:0;z-index:1;display:flex;gap:2px;align-items:center;box-shadow:-8px 0 var(--paper);margin-bottom:4px;border-top:3px solid var(--ink);font-variant-numeric:tabular-nums}
+.nav b{margin-right:auto}.nav span{margin-right:2px;color:var(--dim);font-size:12px}.nav button{width:36px;height:36px;border:0;border-radius:3px;background:none;font-size:15px}.nav button:hover{background:var(--fold)}
 .side>ol{zoom:var(--zoom)}.side ol{list-style:none;margin:0;padding:0}.side ol ol{margin-bottom:4px}
 .side li button{display:flex;gap:8px;width:100%;min-height:24px;padding:2px 6px;text-align:left;border:0;background:none;font-size:13px;line-height:20px}.side li button:hover{background:var(--fold)}
 .side li button span{min-width:0;overflow-wrap:anywhere}
-.side li .sec{justify-content:space-between;align-items:center;padding-inline:0;color:var(--dim)}.side li .has{color:var(--ink);font-weight:700}
+.side li .sec{justify-content:space-between;align-items:center;padding-inline:0;color:var(--dim)}.side li .has{color:var(--ink);font-weight:700}.plain li .sec{padding-block:6px}.plain .sec[aria-current=location]::before{inset-block:6px}
+/* Where the reader is. Beside the words, as a background means the chosen change. */
+.sec[aria-current=location]{position:relative;color:var(--ink)}.sec[aria-current=location]::before{content:"";position:absolute;inset:3px auto 3px calc(-8px/var(--zoom));width:3px;background:var(--ink)}.side li .sec:is([aria-current=location],.plain *){color:var(--ink)}
 .sec em{flex-shrink:0;color:var(--dim);font-style:normal;font-weight:400}
 .side li .change{align-items:baseline}.change b{flex-shrink:0;min-width:30px;color:var(--dim);font-size:12px}.change.add b,.change ins{color:var(--after-ink)}.change.del b,.change del{color:var(--before-ink)}.change ins{text-decoration:none}
 .change span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.side .change[aria-current=true]{background:var(--fold)}.change[aria-current=true] span{font-weight:600}
 .cols{position:sticky;top:var(--stay);z-index:4;display:flex;font-weight:700}
-.cols>span{flex:1;display:flex;align-items:center;padding:0 12px 0 calc(24px*var(--zoom));border-top:3px solid var(--ink)}.cols>span+span{box-shadow:inset 1px 0 var(--line)}.cols .from{border-color:var(--before-ink);color:var(--before-ink)}.cols .to{border-color:var(--after-ink);color:var(--after-ink)}.cols .buttons{position:absolute;right:0;top:5px;display:flex;gap:6px;font-weight:400}.cols .chip{min-height:26px}.legend{align-self:center;padding:0 8px;color:var(--dim);font-size:12px;line-height:26px}.legend::before{content:"●";margin-right:5px;color:var(--after-ink);font-size:9px;vertical-align:1px}
+.cols>span{flex:1;display:flex;align-items:center;padding:0 12px 0 calc(24px*var(--zoom));border-top:3px solid var(--ink)}.cols>span+span{box-shadow:inset 1px 0 var(--line)}.cols .from{border-color:var(--before-ink);color:var(--before-ink)}.cols .to{border-color:var(--after-ink);color:var(--after-ink)}.cols .buttons{position:absolute;right:0;top:3px;height:36px;display:flex;gap:6px;align-items:center;font-weight:400}.cols .chip{min-height:26px}.legend{align-self:center;padding:0 8px;color:var(--dim);font-size:12px;line-height:26px}.legend::before{content:"●";margin-right:5px;color:var(--after-ink);font-size:9px;vertical-align:1px}
+.layout{display:flex;border:1px solid var(--dim);border-radius:3px;overflow:hidden}.layout button{display:grid;place-items:center;width:36px;height:28px;padding:0;border:0;background:none;color:var(--dim)}.layout button:hover{background:var(--fold);color:var(--ink)}.layout [aria-pressed=true]{background:var(--ink)!important;color:var(--paper)!important}
+.pane[data-over] .cols>span+span{display:none}.pane[data-over] .cols .from{border-image:linear-gradient(90deg,var(--before-ink) 50%,var(--after-ink) 50%) 1;font-size:0}.pane[data-over] .cols .from::after{content:"変更前と変更後";font-size:13px;color:var(--ink)}
 iframe{display:block;width:100%;border:0;height:80vh;background:var(--paper)}
 #write,#send,.paste{background:var(--paper);border:1px solid var(--ink);border-radius:3px;box-shadow:0 6px 24px #0000001f;font-size:13px}
 /* Clicks on the padding must not count as clicks beside the dialog, so the padding is inside. */
-#keys,#ask{width:min(420px,calc(100vw - 24px));max-height:calc(100vh - 24px);padding:0;border:1px solid var(--ink);border-radius:3px;background:var(--paper);color:var(--ink);box-shadow:0 6px 24px #0000001f;font-size:13px}#keys::backdrop,#ask::backdrop{background:#00000059}
+#keys,#ask{width:min(740px,calc(100vw - 24px));max-height:calc(100vh - 24px);padding:0;border:1px solid var(--ink);border-radius:3px;background:var(--paper);color:var(--ink);box-shadow:0 6px 24px #0000001f;font-size:13px}#keys::backdrop,#ask::backdrop{background:#00000059}
 #ask{width:min(320px,calc(100vw - 24px))}#ask .sheet{padding:18px 20px 16px}#ask b{font-size:15px}#ask p{margin:6px 0 0}#ask .tools{justify-content:flex-end;margin-top:18px}#ask .cancel{border:1px solid var(--line)}#ask .ok{min-width:84px;background:var(--before-ink);color:var(--paper);font-weight:600}
-.sheet{padding:10px 20px 16px}.sheet section:not(:has([data-for]:not([hidden]))){display:none}.sheet .heading{display:flex;align-items:center;justify-content:space-between;margin-right:-10px;font-size:15px}.sheet h2{margin:12px 0 2px;color:var(--dim);font-size:12px}.sheet dl{margin:0;border-top:1px solid var(--line)}.sheet dl div{display:flex;gap:16px;align-items:center;justify-content:space-between;padding:5px 0;border-bottom:1px solid var(--line)}.sheet dd{display:flex;gap:4px;flex-shrink:0;margin:0}.sheet p{margin:12px 0 0;color:var(--dim);font-size:12px}
+.sheet{padding:10px 20px 16px}.sheet section:not(:has([data-for]:not([hidden]))){display:none}.sheet .heading{display:flex;align-items:center;justify-content:space-between;margin-right:-10px;font-size:15px}.groups{columns:320px 2;column-gap:32px}.sheet section{padding-top:12px;break-inside:avoid}.sheet h2{margin:0 0 2px;color:var(--dim);font-size:12px}.sheet dl{margin:0;border-top:1px solid var(--line)}.sheet dl div{display:flex;gap:16px;align-items:center;justify-content:space-between;padding:5px 0;border-bottom:1px solid var(--line)}.sheet dd{display:flex;gap:4px;flex-shrink:0;margin:0}.sheet p{margin:12px 0 0;color:var(--dim);font-size:12px}
 #tip{position:fixed;z-index:12;display:flex;gap:4px;align-items:center;padding:5px 6px 5px 10px;border:1px solid var(--ink);border-radius:3px;background:var(--paper);box-shadow:0 6px 24px #0000001f;font-size:12px;white-space:nowrap;pointer-events:none}#tip span{margin-right:6px}
 kbd{display:inline-block;min-width:26px;padding:1px 7px;border:1px solid var(--dim);border-radius:3px;background:var(--fold);font:13px/20px system-ui,sans-serif;text-align:center}
 .close{width:34px;height:34px;border:0;border-radius:3px;background:none;font-size:18px}.close:hover{background:var(--fold)}
@@ -79,21 +94,26 @@ textarea{display:block;width:100%;resize:vertical;padding:10px;border:1px solid 
 .shots{display:flex;flex-wrap:wrap;gap:6px}.shots:not(:empty){margin:8px 0}.shots button{padding:0;border:1px solid var(--line);background:none;position:relative}.shots button::after{content:"×";position:absolute;right:2px;top:2px;width:18px;line-height:18px;border-radius:3px;background:var(--ink);color:var(--paper);font-size:12px}
 .shots img{display:block;height:56px;max-width:110px;object-fit:cover}li .shots img{border:1px solid var(--line)}
 .tools{display:flex;gap:6px;margin-top:8px}.tools label{display:inline-flex;gap:5px;align-items:center;margin-right:auto;border:1px solid var(--line);cursor:pointer}.tools label:focus-within{outline:2px solid var(--act)}.tools input{position:absolute;width:1px;height:1px;opacity:0}
-#send{position:fixed;z-index:11;right:16px;bottom:16px;width:min(328px,calc(100vw - 32px));padding:12px;display:grid;gap:8px}#send p{margin:0}#send p:empty{display:none}.send,.newer{display:block;width:100%;padding:9px;border:0;border-radius:3px;background:var(--act);color:var(--act-ink);font-weight:700;text-align:center;text-decoration:none}.send:hover,.newer:hover{background:var(--act-on)}
-.tools .main:disabled,#send .send:disabled{background:var(--fold);color:var(--dim);cursor:default}
+#send{position:fixed;z-index:11;right:16px;bottom:16px;width:min(328px,calc(100vw - 32px));padding:12px;display:grid;gap:8px}#send p{margin:0}#send p:empty{display:none}.newer{display:block;width:100%;padding:9px;border:0;border-radius:3px;background:var(--act);color:var(--act-ink);font-weight:700;text-align:center;text-decoration:none}.newer:hover{background:var(--act-on)}
+.tools .main:disabled{background:var(--fold);color:var(--dim);cursor:default}
 @media(min-width:1100px){.commenting .view{margin-right:360px}}
 /* The languages need the room more than the words on the buttons. */
-@media(max-width:1100px){.bar:has(.modes) .actions>button:not(.said)>span{display:none}.lang{padding-inline:6px}.tabs{margin-left:-7px}}
+@media(max-width:1100px){.bar:has(.modes) :is(.actions>button:not(.said),.send)>span{display:none}.bar:has(.modes) .send{min-width:42px}.lang{padding-inline:6px}.tabs{margin-left:-7px}}
 @media(max-width:900px){.wrap{grid-template-columns:minmax(0,1fr);gap:20px;padding:0 16px}.side{position:static;height:auto;max-height:240px}.side li button{min-height:32px;align-items:center}.bar{gap:12px;padding:0 16px}
 :root{--bar:76px}:root:has(.tabs){--stay:var(--bar)}
 .bar:has(.about){display:grid;grid-template:48px 20px/minmax(0,1fr) auto;gap:0 12px;align-content:start}.about{display:contents}.about .facts{grid-area:2/1/auto/-1}.facts{gap:14px;overflow-x:auto;scrollbar-width:none}
 .top{position:static;display:block;height:auto;padding:4px 16px 8px}
 /* No room beside the other buttons, so these get a line of their own. */
 .bar>.modes{grid-area:3/1/auto/-1}.bar>.modes button{flex:1}:root:has(.bar>.modes){--bar:114px}.bar:has(>.modes){grid-template-rows:48px 20px 38px}}
-@media(max-width:700px){.zoom .reset{display:none}.actions>button:not(.said)>span{display:none}.actions .main{margin-left:4px;padding:0 12px}
-:root:has(.tabs){--bar:106px}.bar:has(.tabs){flex-direction:column-reverse;gap:0}.bar:has(.tabs) .actions{align-self:flex-end;flex-shrink:0;height:46px}.bar .tabs{flex:1;align-self:stretch}}
+@media(max-width:700px){.zoom .reset{display:none}.actions>button:not(.said)>span,.send>span{display:none}.talk .send{min-width:42px}.copy,.talk{margin-left:4px}
+:root:has(.tabs){--bar:106px}.bar:has(.tabs){flex-direction:column-reverse;gap:0}.bar:has(.tabs) .actions{align-self:flex-end;flex-shrink:0;height:46px}.bar .tabs{flex:1;align-self:stretch}
+/* The buttons leave no room for the title. */
+:root:has(.about){--bar:98px}.bar:has(.about){grid-template:46px 24px 20px/minmax(0,1fr)}.about~.actions{grid-area:1/1;justify-self:end}.about h1{grid-area:2/1}.about .facts{grid-area:3/1}
+:root:has(.about~.modes){--bar:136px}.bar:has(>.modes){grid-template-rows:46px 24px 20px 38px}.bar>.modes{grid-area:4/1}
+/* No room beside the comments either. */
+.commenting #write{z-index:11}}
 /* By the width of the article and not of the window, as in the frame: the comments also make it narrower. */
-main{container-type:inline-size}@container(max-width:640px){.cols>span{padding-left:0}.cols>span+span{display:none}.cols .from{border-image:linear-gradient(90deg,var(--before-ink) 50%,var(--after-ink) 50%) 1;font-size:0}.cols .from::after{content:"− 変更前　+ 変更後";font-size:13px;color:var(--ink)}}
+main{container-type:inline-size}@container(max-width:840px){.unfold span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}@container(max-width:640px){.cols>span{padding-left:0}.cols>span+span{display:none}.cols .from{border-image:linear-gradient(90deg,var(--before-ink) 50%,var(--after-ink) 50%) 1;font-size:0}.cols .from::after{content:"− 変更前　+ 変更後";font-size:13px;color:var(--ink)}}
 `;
 
 export const ARTICLE_CSS = `${COLORS}
@@ -104,6 +124,12 @@ body{zoom:var(--zoom);display:flow-root;margin:0;background:var(--paper);color:v
 /* Only a whole paragraph gets a background. Where a few words changed, the marks on the words are enough. */
 .del>.old,.check{background:var(--before)}.add>.now{background:var(--after)}
 .old::before,.now::before,.check::before,.edited::before{position:absolute;left:4px;width:16px;text-align:center;font-weight:700;color:var(--before-ink)}.old::before{content:"−"}.now::before{content:"+";color:var(--after-ink)}.check::before{content:"!"}.edited::before{content:"●";color:var(--after-ink);font-size:9px}
+/* A longer line is hard to read. */
+.new,[data-over] body{max-width:824px}
+/* In one column, every paragraph is there once. Only what cannot be merged, such as a picture, is there twice. */
+.both::before{position:absolute;left:4px;width:16px;text-align:center;font-weight:700;content:"±"}del[data-gone]+ins{margin-left:3px}
+:root:not([data-over]) .both,[data-over] :is(.void,.same>.half:first-child,.row:has(.both)>.half:not(.both)){display:none}
+[data-over] .row{grid-template-columns:1fr}[data-over] .half{border-left:0}
 /* All of a new article is new, so marking every paragraph would only be noise. */
 .new .now{background:none}.new .now::before{content:none}
 .void::after{color:var(--dim);font-size:14px}.add>.void::after{content:"（なし）"}.del>.void::after{content:"（削除）"}.pair>.void:first-child::after{content:"（原文になし）"}.pair>.void:last-child::after{content:"（訳なし）"}
@@ -118,20 +144,20 @@ p,pre,blockquote{margin:0}p,.li{text-wrap:pretty}pre{white-space:pre-wrap;font-s
 img{max-width:100%;height:auto;display:block;border:1px solid var(--line)}a{color:inherit;text-decoration-color:var(--dim);text-underline-offset:3px}
 .media{padding:6px 10px;background:var(--fold);border:1px dashed var(--dim);font-size:13px}
 ins,del{padding:1px 0}ins{color:var(--after-ink);text-decoration:none;box-shadow:inset 0 -2px var(--after-ink);-webkit-box-decoration-break:clone;box-decoration-break:clone}del{color:var(--before-ink);text-decoration:line-through 2px}
-.note{font-size:12px;line-height:1.5;margin-top:2px;color:var(--dim)}code{font:12px ui-monospace,Menlo,monospace}
+.note{font-size:12px;line-height:1.5;margin-top:2px;color:var(--dim)}.note b{color:var(--ink)}code{font:12px ui-monospace,Menlo,monospace}
 summary{display:flex;align-items:center;gap:14px;list-style:none;cursor:pointer;-webkit-user-select:none;user-select:none;padding:3px 0 3px 24px;color:var(--dim);font-size:12px}summary::-webkit-details-marker{display:none}summary:hover{color:var(--ink)}summary::after{content:"";flex:1;border-top:1px dashed var(--dim);opacity:.6}
 details:first-child>summary{padding-top:8px}summary span{display:flex;align-items:center;gap:6px;margin-left:-20px}summary svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8}
 /* Only the column where the mouse last went down can be selected. data-column keeps it so after the release,
    or the other column would be colored too until the script has read the selection. Delaying it with a
    transition does not work in WebKit. */
-:root:has(.half:first-child:active) .half+.half,:root:has(.half+.half:active) .half:first-child:not(:last-child),
+:root:not([data-over]):has(.half:first-child:active) .half+.half,:root:not([data-over]):has(.half+.half:active) .half:first-child:not(:last-child),
 :root[data-column=left]:not(:has(.half:active)) .half+.half,:root[data-column=right]:not(:has(.half:active)) .half:first-child:not(:last-child){-webkit-user-select:none;user-select:none}
 details[open] .closed,details:not([open]) .opened{display:none}
 ::highlight(comment){background-color:var(--comment)}.noted{outline:5px solid var(--comment)}
 /* The chosen change. Only a line: a background already means that a whole paragraph was added or deleted.
    In front, or the next row of a table would cover the lower edge. */
 .hit{position:relative}.hit::after{content:"";position:absolute;z-index:1;inset:0;border:1px solid var(--ink);pointer-events:none}
-@media(max-width:640px){.row{grid-template-columns:1fr}.half{padding-inline:24px 5px}.half+.half{border-left:0}.old::before,.now::before,.check::before,.edited::before{left:2px}.void,.same .half:first-child:not(:last-child){display:none}}
+@media(max-width:640px){.row{grid-template-columns:1fr}.half{padding-inline:24px 5px}.half+.half{border-left:0}.old::before,.now::before,.check::before,.edited::before,.both::before{left:2px}.void,.same .half:first-child:not(:last-child){display:none}}
 /* Articles set text colors for a white page, which would vanish on a dark one. */
 :root[data-theme=dark] .half :is([style],[color],[bgcolor]){color:inherit!important;background-color:transparent!important}
 `;
@@ -164,19 +190,41 @@ const showZoom=()=>{
   larger.disabled=zoom===ZOOMS[ZOOMS.length-1];
 };
 showZoom();
-const setZoom=value=>{
-  const back=panes.find(p=>p.el.offsetParent).hold();
-  zoom=value;
-  showZoom();
+const shownPane=()=>panes.find(p=>p.el.offsetParent);
+// Keeps what is being read where it is while the article around it changes.
+const inPlace=change=>{
+  const back=shownPane().hold();
+  change();
   panes.forEach(p=>p.fit());
   back();
   comments.follow();
+};
+const setZoom=value=>{
+  zoom=value;
+  inPlace(showZoom);
   try{localStorage.setItem(ZOOM_KEY,zoom)}catch{}
 };
 smaller.onclick=()=>setZoom(ZOOMS[ZOOMS.indexOf(zoom)-1]);
 larger.onclick=()=>setZoom(ZOOMS[ZOOMS.indexOf(zoom)+1]);
 reset.onclick=()=>setZoom(100);
 
+// Both versions next to each other, or in one column.
+const LAYOUT_KEY='zendesk-help-center-preview-layout';
+let over=saved(LAYOUT_KEY)==='over';
+const showLayout=()=>$('.pane').forEach(pane=>{
+  const buttons=$('.layout button',pane),d=$('iframe',pane)[0].contentDocument;
+  if(!buttons.length)return;
+  buttons.forEach(b=>b.setAttribute('aria-pressed',(b.dataset.layout==='over')===over));
+  [pane,d&&d.documentElement].forEach(e=>{if(e)e.toggleAttribute('data-over',over)});
+});
+showLayout();
+$('.layout button').forEach(b=>b.onclick=()=>{
+  over=b.dataset.layout==='over';
+  inPlace(showLayout);
+  try{localStorage.setItem(LAYOUT_KEY,b.dataset.layout)}catch{}
+});
+
+const number=id=>Number(id.slice(4));
 const make=(tag,className,text)=>{const e=document.createElement(tag);e.className=className;e.textContent=text;return e};
 const panes=[];
 const comments=(()=>{
@@ -184,7 +232,7 @@ const comments=(()=>{
   const panel=byId('comments'),box=byId('write'),bar=byId('send'),toggle=byId('comment-list'),header=one('.bar');
   const text=one('textarea',box),shots=one('.shots',box),picker=one('input',box);
   const ask=byId('ask');
-  const send=one('.send',bar),status=one('[role=status]',bar),newer=one('.newer',bar);
+  const talk=one('.talk'),send=one('.send',talk),status=one('[role=status]',bar),newer=one('.newer',bar);
   // Without the server there is nobody to send to.
   const offline=location.protocol==='file:';
   const list=[],sent=[];
@@ -192,22 +240,35 @@ const comments=(()=>{
   let target=null,images=[],opened=null,busy=false,timer=0;
   const written=()=>!!(text.value.trim()||images.length);
   const changed=()=>opened?!sent.includes(opened)&&(text.value.trim()!==opened.text||images.join()!==opened.images.join()):written();
+  const halfOf=node=>(node.closest?node:node.parentElement).closest('.half');
+  const displayed=e=>e.ownerDocument.defaultView.getComputedStyle(e).display!=='none';
+  // The half that a comment is about can be hidden in the other layout. Then it is about the one that is shown.
+  const standIn=half=>displayed(half)?null:[...half.parentNode.children].find(displayed);
+  const rangesOf=t=>t.ranges.map(range=>{
+    const half=standIn(halfOf(range.startContainer));
+    if(!half)return range;
+    const all=half.ownerDocument.createRange();
+    all.selectNodeContents(half);
+    return all;
+  });
+  const imageOf=t=>{const half=t.image&&standIn(halfOf(t.image));return half&&$('img',half)[0]||t.image};
   const highlight=()=>panes.forEach(pane=>{
     const w=pane.frame.contentWindow,targets=[...list,...sent,{target:box.hidden?null:target}].flatMap(c=>c.target&&c.target.pane===pane?[c.target]:[]);
     if(!w)return;
-    $('img',w.document).forEach(i=>i.classList.toggle('noted',targets.some(t=>t.image===i)));
+    $('img',w.document).forEach(i=>i.classList.toggle('noted',targets.some(t=>imageOf(t)===i)));
     if(!w.Highlight)return;
-    const ranges=targets.flatMap(t=>t.ranges);
+    const ranges=targets.flatMap(rangesOf);
     w.CSS.highlights.set('comment',new w.Highlight(...ranges));
   });
   const refresh=()=>{
     const waiting=list.length+(written()&&!opened?1:0),all=list.length+sent.length;
     one('.add',box).disabled=!written();
-    send.disabled=busy;
-    send.hidden=!waiting&&!busy;
-    send.textContent=busy?'送っています…':'Claude に送る（'+waiting+' 件）';
+    send.disabled=busy||!waiting;
+    one('span',send).textContent=busy?'送っています…':'Claude に送る';
+    send.ariaLabel='Claude に送る'+(waiting?'（'+waiting+' 件）':'');
+    send.title=waiting?send.ariaLabel:'コメントを書くと送れます';
     // Not while writing: it would cover the box.
-    bar.hidden=!box.hidden||send.hidden&&!status.textContent;
+    bar.hidden=!box.hidden||!status.textContent;
     one('em',toggle).textContent=all||'';
     highlight();
     panes.forEach(p=>p.fit());
@@ -290,15 +351,16 @@ const comments=(()=>{
     put(at);
     text.focus({preventScroll:true});
   };
-  const near=({pane,ranges,image},x)=>{
-    const f=pane.frame.getBoundingClientRect(),rects=(image?[image]:ranges).flatMap(r=>[...r.getClientRects()]),last=rects[rects.length-1];
+  const boxesOf=t=>(t.image?[imageOf(t)]:rangesOf(t)).flatMap(r=>[...r.getClientRects()]);
+  const near=(t,x)=>{
+    const f=t.pane.frame.getBoundingClientRect(),rects=boxesOf(t),last=rects[rects.length-1];
     return {left:f.left+(x===undefined?last.right:x)-24,top:f.top+Math.min(...rects.map(r=>r.top)),bottom:f.top+Math.max(...rects.map(r=>r.bottom))};
   };
-  const describe=(pane,row,half,selected,ranges,image)=>{
-    const number=id=>Number(id.slice(4)),copy=half.cloneNode(true),picture=$('img',copy)[0];
-    $('.note',copy).forEach(n=>n.remove());
+  const describe=(pane,row,half,selected,ranges,image,gone)=>{
+    const copy=half.cloneNode(true),picture=$('img',copy)[0];
+    $('.note,[data-gone]',copy).forEach(n=>n.remove());
     const section=$('.sec',pane.el).filter(b=>number(b.dataset.row)<=number(row.id)).pop();
-    const old=row.classList.contains('del')?'［削除する段落］':half.nextElementSibling?'［左の列：'+$('.cols>span',pane.el)[0].textContent+'］':'';
+    const old=row.classList.contains('del')?'［削除する段落］':gone?'［なくなる言葉］':!half.previousElementSibling&&half.nextElementSibling?'［左の列：'+$('.cols>span',pane.el)[0].textContent+'］':'';
     const paragraph=old+[copy.textContent.trim(),picture?'［画像 '+picture.dataset.src+' '+picture.alt+'］':''].filter(Boolean).join(' ');
     return {pane,row:row.id,section:$('span',section)[0].textContent,paragraph,selected,ranges,image};
   };
@@ -336,9 +398,9 @@ const comments=(()=>{
     }
     busy=false;draw();
   };
-  toggle.hidden=offline;
+  talk.hidden=offline;
   document.body.classList.toggle('offline',offline);
-  toggle.onclick=()=>{panel.hidden=!panel.hidden;document.body.classList.toggle('commenting',!panel.hidden);draw()};
+  toggle.onclick=()=>{panel.hidden=!panel.hidden;document.body.classList.toggle('commenting',!panel.hidden);toggle.ariaExpanded=!panel.hidden;draw()};
   one('.close',panel).onclick=toggle.onclick;
   one('.cancel',ask).onclick=()=>ask.close();
   ask.onclick=e=>{if(e.target===ask)ask.close()};
@@ -367,7 +429,7 @@ const comments=(()=>{
   return {
     keep,offline,
     /** Moves the open box to where its text is now. */
-    follow(){if(!box.hidden&&target)put(near(target))},
+    follow(){highlight();if(!box.hidden&&target&&boxesOf(target).length)put(near(target))},
     /** Opens the box next to the selection, at the mouse if it was made with one. A click on a marked text opens its comment, and one on a picture is about the picture. */
     selection(pane,x,picture){
       const d=pane.frame.contentDocument,s=d.getSelection();
@@ -377,7 +439,7 @@ const comments=(()=>{
       const from=image||s.anchorNode,start=(from.closest?from:from.parentElement).closest('.half');
       if(!start)return idle();
       if(s.isCollapsed||image){
-        const c=[...sent,...list].findLast(({target:t})=>t&&t.pane===pane&&(image?t.image===image:t.ranges.some(r=>r.isPointInRange(from,s.anchorOffset))));
+        const c=[...sent,...list].findLast(({target:t})=>t&&t.pane===pane&&(image?imageOf(t)===image:rangesOf(t).some(r=>r.isPointInRange(from,s.anchorOffset))));
         if(!c&&!image)return idle();
         keep();
         pane.mark(null);
@@ -392,16 +454,21 @@ const comments=(()=>{
       // Rows have two columns. Only the one where the selection began is meant.
       const column=[...start.parentNode.children].indexOf(start);
       const parts=$('.row',d).filter(row=>range.intersectsNode(row)&&!row.closest('details:not([open])')).map(row=>{
-        const half=row.children[Math.min(column,row.children.length-1)],part=d.createRange();
+        const half=pane.el.hasAttribute('data-over')?[...row.children].find(displayed):row.children[Math.min(column,row.children.length-1)],part=d.createRange();
         part.selectNodeContents(half);
         if(range.compareBoundaryPoints(Range.START_TO_START,part)>0)part.setStart(range.startContainer,range.startOffset);
         if(range.compareBoundaryPoints(Range.END_TO_END,part)<0)part.setEnd(range.endContainer,range.endOffset);
-        return {row,half,part,text:part.toString().trim()};
+        // Words that go away stand between the new ones. They only count where nothing else was chosen.
+        const rest=d.createElement('div'),inside=part.commonAncestorContainer;
+        rest.append(part.cloneContents());
+        $('[data-gone]',rest).forEach(e=>e.remove());
+        const left=(inside.closest?inside:inside.parentElement).closest('[data-gone]')?'':rest.textContent.trim();
+        return {row,half,part,text:left||part.toString().trim(),gone:!left};
       }).filter(p=>p.text);
       if(!parts.length)return idle();
       keep();
       pane.mark(null);
-      const place=describe(pane,parts[0].row,parts[0].half,parts.map(p=>p.text).join('\\n'),parts.map(p=>p.part));
+      const place=describe(pane,parts[0].row,parts[0].half,parts.map(p=>p.text).join('\\n'),parts.map(p=>p.part),undefined,parts[0].gone);
       open(place,near(place,x));
       // The mark shows what was chosen, and the selection would also cover the other column.
       if(pane.frame.contentWindow.Highlight)s.removeAllRanges();
@@ -410,8 +477,9 @@ const comments=(()=>{
 })();
 
 const setup=el=>{
-  const frame=$('iframe',el)[0],changes=$('.change',el),position=$('.position',el)[0];
-  let current=0;
+  const frame=$('iframe',el)[0],changes=$('.change',el),sections=$('.sec',el),note=$('.warns',el)[0];
+  const side=$('.side',el)[0],nav=$('.nav',el)[0],position=$('.position',el)[0],total=position&&position.textContent;
+  let current=0,pointed=null;
   const fit=()=>{
     const d=frame.contentDocument;
     if(!d||!d.body||!el.offsetParent)return;
@@ -422,6 +490,7 @@ const setup=el=>{
       b.classList.toggle('open',open);
       $('span',b)[0].textContent=open?'変更のない段落をたたむ':'すべての段落を表示';
     });
+    follow();
   };
   const watchSelection=d=>{
     let picture;
@@ -429,7 +498,7 @@ const setup=el=>{
       if(d.querySelector(':active')&&!d.querySelector('.hit:active'))mark(null);
       const half=d.querySelector('.half:active');
       if(!half)return;
-      d.documentElement.dataset.column=half.nextElementSibling?'left':half.previousElementSibling?'right':'';
+      d.documentElement.dataset.column=el.hasAttribute('data-over')?'':half.previousElementSibling?'right':half.nextElementSibling?'left':'';
       picture=$('img:active',half)[0];
       return half;
     };
@@ -468,7 +537,7 @@ const setup=el=>{
     const d=frame.contentDocument;
     if(watched===d)return;
     watched=d;
-    setTheme(theme());showZoom();fit();
+    setTheme(theme());showZoom();showLayout();fit();
     watchSelection(d);
     $('img',d).forEach(i=>{
       i.addEventListener('load',fit);
@@ -482,67 +551,114 @@ const setup=el=>{
     if(d&&d.readyState!=='loading'&&d.querySelector('.row'))watch();
     else setTimeout(start,30);
   };
-  start();
-  const mark=row=>{
+  // "warned" if a warning leads here, which then stays on the page for the next place.
+  const mark=(row,warned=false)=>{
     $('.hit',frame.contentDocument).forEach(x=>x.classList.remove('hit'));
-    if(row)row.classList.add('hit');
+    if(row){
+      row.classList.add('hit');
+      current=changes.findIndex(b=>b.dataset.row===row.id)+1;
+    }
+    if(note)note.classList.toggle('on',warned);
   };
-  const covered=()=>{const cols=$('.cols',el)[0];return cols.offsetHeight+parseFloat(getComputedStyle(cols).top)};
+  const covered=()=>{
+    const cols=$('.cols',el)[0],warned=note&&note.classList.contains('on');
+    return cols.offsetHeight+parseFloat(getComputedStyle(cols).top)+(warned?note.offsetHeight+8:0);
+  };
   const place=row=>{const r=row.getBoundingClientRect();return {top:frame.getBoundingClientRect().top+r.top,height:r.height}};
   const below=row=>{const r=place(row);return r.top+r.height>covered()};
-  const chosen=()=>$('.hit',frame.contentDocument).find(row=>below(row)&&place(row).top<innerHeight);
+  const inSight=row=>below(row)&&place(row).top<innerHeight;
+  const chosen=()=>$('.hit',frame.contentDocument).find(inSight);
+  const rowOf=b=>frame.contentDocument.getElementById(b.dataset.row);
   const first=rows=>$(rows,frame.contentDocument).find(row=>!row.closest('details:not([open])')&&below(row));
   // Returns what scrolls back to the same words after their size changed: the chosen change, or else what is at the top.
   const hold=()=>{
     const hit=chosen(),row=hit||first('.row');
     if(!row||!scrollY&&!hit)return ()=>{};
     const from=place(row),y=Math.max(from.top,covered()),part=(y-from.top)/from.height;
-    return ()=>{const to=place(row);scrollBy(0,to.top+part*to.height-y)};
+    return ()=>{
+      const fold=row.closest('details:not([open])'),to=place(fold||row);
+      scrollBy(0,to.top+(fold?0:part*to.height)-y);
+    };
   };
-  // The paragraph that is being read, and what shows it at the same height in the pane that compares it with something else.
-  const reading=()=>{
-    const hit=chosen(),line=hit&&hit.dataset.line,row=line?hit:first('.row[data-line]');
-    return row&&(line||scrollY)?{line:row.dataset.line,top:place(row).top,chosen:!!line}:null;
+  // The paragraph that is being read, and what shows it at the same height in another pane.
+  // By its line, which is the same in both panes of a language, or by its place, which is the same in every language.
+  const reading=by=>{
+    const hit=chosen(),own=hit&&hit.dataset[by],row=own?hit:first('.row[data-'+by+']');
+    return row&&(own||scrollY)?{by,at:Number(row.dataset[by]),top:place(row).top,chosen:!!own}:null;
   };
-  const resume=({line,top,chosen})=>{
-    const row=$('.row[data-line="'+line+'"]',frame.contentDocument)[0];
+  const resume=({by,at,top,chosen})=>{
+    // Without this paragraph in the other language, the one before it is as close as it gets.
+    const row=$('.row[data-'+by+']',frame.contentDocument).findLast(r=>Number(r.dataset[by])<=at);
     if(!row)return;
+    chosen=chosen&&Number(row.dataset[by])===at;
     let folded=row.closest('details:not([open])');
     if(chosen){
       if(folded){folded.open=true;folded=null;fit()}
       mark(row);
     }
     scrollBy(0,place(folded||row).top-top);
+    follow();
   };
-  const jump=id=>{
+  const jump=(id,warned)=>{
     const d=frame.contentDocument,row=d.getElementById(id);
     if(!row)return;
     const folded=row.closest('details');
     if(folded)folded.open=true;
     fit();
-    mark(row);
+    mark(row,warned);
     const r=row.getBoundingClientRect(),hidden=covered();
     scrollTo({top:scrollY+frame.getBoundingClientRect().top+r.top-hidden-Math.max(16,(innerHeight-hidden-r.height)/2)});
+    follow();
   };
-  const go=n=>{
+  // What is being read: near the top of the window at the start of the page and near its bottom at the end,
+  // as the last sections can never reach the top.
+  const inFocus=()=>{
+    const from=covered(),all=document.documentElement.scrollHeight-innerHeight,y=from+(innerHeight-from)*(all>0?scrollY/all:0);
+    return $('.row:not(details:not([open]) *)',frame.contentDocument).findLast(row=>place(row).top<=y+1)||first('.row');
+  };
+  // Shows in the outline where the page is, and the chosen change while it can be seen.
+  const follow=()=>{
+    const d=frame.contentDocument;
+    if(!el.offsetParent||!d||!d.querySelector('.row'))return;
+    const hit=chosen(),change=current&&inSight(rowOf(changes[current-1]))?changes[current-1]:null,at=hit||inFocus();
+    const section=at&&sections.findLast(b=>number(b.dataset.row)<=number(at.id));
+    if(position)position.textContent=change?current+' / '+changes.length:total;
+    changes.forEach(b=>b.setAttribute('aria-current',b===change));
+    sections.forEach(b=>b.setAttribute('aria-current',b===section?'location':'false'));
+    const now=change||section;
+    if(!now||now===pointed)return;
+    pointed=now;
+    // Not scrollIntoView, which would also scroll the page where the outline is above the article.
+    const list=side.getBoundingClientRect(),b=now.getBoundingClientRect(),top=list.top+nav.offsetHeight;
+    side.scrollTop+=b.top<top?b.top-top:Math.max(0,b.bottom-list.bottom);
+  };
+  // From the chosen row if it can still be seen, and otherwise from what is in the window.
+  const step=by=>{
     if(!changes.length)return;
-    current=(n-1+changes.length)%changes.length+1;
-    position.textContent=current+' / '+changes.length;
-    changes.forEach((b,i)=>b.setAttribute('aria-current',i===current-1));
-    changes[current-1].scrollIntoView({block:'nearest'});
-    jump(changes[current-1].dataset.row);
+    const last=current&&rowOf(changes[current-1]),from=chosen()||last&&inSight(last)&&last;
+    const after=b=>from?number(b.dataset.row)>number(from.id):below(rowOf(b));
+    const before=b=>from?number(b.dataset.row)<number(from.id):!below(rowOf(b));
+    const to=by>0?changes.find(after)||changes[0]:changes.findLast(before)||changes[changes.length-1];
+    jump(to.dataset.row);
   };
-  const previous=()=>go(current<2?changes.length:current-1),next=()=>go(current+1);
-  changes.forEach((b,i)=>b.onclick=()=>go(i+1));
-  $('.sec',el).forEach(b=>b.onclick=()=>jump(b.dataset.row));
-  $('.previous',el)[0].onclick=previous;
-  $('.next',el)[0].onclick=next;
+  // Each press goes to the next place that the warning is about.
+  const visit=i=>{
+    const button=$('button',note)[i],ids=button.dataset.rows.split(' '),hit=chosen(),k=(ids.indexOf(hit&&hit.id)+1)%ids.length;
+    $('em',note).forEach(e=>e.textContent='');
+    if(ids.length>1)$('em',button)[0].textContent=(k+1)+' / '+ids.length;
+    button.focus({preventScroll:true});
+    jump(ids[k],true);
+  };
+  [...changes,...sections].forEach(b=>b.onclick=()=>jump(b.dataset.row));
+  $('.previous',el).forEach(b=>b.onclick=()=>step(-1));
+  $('.next',el).forEach(b=>b.onclick=()=>step(1));
   $('.unfold',el).forEach(b=>b.onclick=()=>{
     const all=$('details',frame.contentDocument),open=all.some(d=>!d.open);
-    all.forEach(d=>d.open=open);
-    fit();
+    inPlace(()=>all.forEach(d=>d.open=open));
   });
-  const pane={el,frame,fit,hold,reading,resume,jump,mark};
+  const pane={el,frame,fit,follow,hold,reading,resume,jump,mark,visit};
+  // Last, as the article can be ready by now and watch() uses all of the above.
+  start();
   return pane;
 };
 const views=$('.view');
@@ -565,36 +681,51 @@ const point=()=>modes.forEach(b=>b.setAttribute('aria-pressed',$('.pane',viewOf(
 compare(mode);
 modes.forEach(b=>b.onclick=()=>{
   if(b.ariaPressed==='true')return;
-  const visible=()=>panes.find(p=>p.el.offsetParent),view=viewOf(b);
+  const view=viewOf(b);
   if(view.hidden){
+    const at=shownPane().reading('place');
     // The only choice of a language says nothing about the others.
     if($('.pane',view).length>1)compare(b.dataset.mode);
-    return choose(views.indexOf(view));
+    return choose(views.indexOf(view),at);
   }
-  const at=visible().reading();
+  const at=shownPane().reading('line');
   compare(b.dataset.mode);
-  if(at)visible().resume(at);
+  if(at)shownPane().resume(at);
 });
+$('.warns').forEach(note=>$('button',note).forEach((b,i)=>b.onclick=()=>{
+  if(shownPane().el.dataset.mode!==b.dataset.pane)compare(b.dataset.pane);
+  shownPane().visit(i);
+}));
+let drawing=0;
+addEventListener('scroll',()=>{drawing||=requestAnimationFrame(()=>{drawing=0;shownPane().follow()})});
 const reveal=pane=>{
   const view=pane.el.closest('.view');
   if(view.hidden)choose(views.indexOf(view));
   if(pane.el.hidden)compare(pane.el.dataset.mode);
 };
 const cards=$('.paste');
-const choose=i=>{cards.forEach(c=>c.hidden=true);
+const choose=(i,at=shownPane().reading('place'))=>{cards.forEach(c=>c.hidden=true);
   tabs.forEach((t,k)=>{
     t.setAttribute('aria-current',k===i);
-    t.parentElement.classList.toggle('current',k===i);
+    t.closest('.lang').classList.toggle('current',k===i);
     // Round the ends, so the only other language has both keys. The first one is shown, and points to where it is.
     const sides=[[i+1,'ArrowRight'],[i-1,'ArrowLeft']];
     t.dataset.key=k===i?'':(k<i?sides.reverse():sides).filter(([n])=>(n+tabs.length)%tabs.length===k).map(([,key])=>key).join(' ');
   });
   show(views,views[i]);point();
-  if(tabs[i])tabs[i].parentElement.scrollIntoView({block:'nearest',inline:'nearest'});
+  if(tabs[i])tabs[i].closest('.lang').scrollIntoView({block:'nearest',inline:'nearest'});
   scrollTo({top:0});
+  if(at)shownPane().resume(at);
 };
 tabs.forEach((t,i)=>t.onclick=()=>choose(i));
-choose(0);
+// To the first place that needs a look. Some warnings are about no place, and are read above the article.
+$('.alert').forEach(b=>b.onclick=()=>{
+  const view=viewOf(b),first=$('.warns button',view)[0];
+  if(view.hidden)choose(views.indexOf(view));
+  if(first)first.click();
+  else scrollTo({top:0});
+});
+choose(0,null);
 // A button either chooses a change itself or has nothing to do with the chosen one.
 addEventListener('click',e=>{if(!e.target.closest('button,a,#write,dialog'))panes.forEach(p=>p.mark(null))});
 const keys=document.getElementById('keys');
@@ -618,7 +749,7 @@ $('[data-key]').forEach(button=>{
     const [key]=button.dataset.key.split(' '),row=$('[data-for]',keys).find(r=>r.dataset.for===key);
     if(!row||button.closest('.lang:not(.current) .modes'))return;
     resting=setTimeout(()=>{
-      tip.replaceChildren(make('span','',$('dt',row)[0].textContent),...$('kbd',row).map(k=>k.cloneNode(true)));
+      tip.replaceChildren(make('span','',button.dataset.layout?button.ariaLabel:$('dt',row)[0].textContent),...$('kbd',row).map(k=>k.cloneNode(true)));
       tip.hidden=false;
       const at=button.getBoundingClientRect(),room=document.documentElement.clientWidth-tip.offsetWidth-8;
       tip.style.left=Math.max(8,Math.min(at.left+(at.width-tip.offsetWidth)/2,room))+'px';
@@ -646,7 +777,7 @@ function shortcut(e){
   if(!button)return;
   e.preventDefault();
   // Held down, these would only flicker, or open the article many times.
-  if(!e.repeat||!['/','KeyA','KeyC','KeyD','KeyL','KeyM','KeyO','ArrowLeft','ArrowRight'].includes(key))button.click();
+  if(!e.repeat||!['/','KeyA','KeyC','KeyD','KeyL','KeyM','KeyO','KeyS','ArrowLeft','ArrowRight'].includes(key))button.click();
 }
 addEventListener('keydown',shortcut);
 const flash=(button,copied)=>{
